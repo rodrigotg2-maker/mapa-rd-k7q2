@@ -1,0 +1,575 @@
+/* Capa de datos de la app v2 «Revisar y postular» (PLAN_V2 §1 y §3, ESQUEMA_DATOS_MAPA.md esquema 4).
+ * Sin dependencias de DOM salvo localStorage (con try/catch) y WebCrypto. Lo usan los dos prototipos (movil y web) y se prueba también en Node.
+ *   - Descifrado del bloque `cifrado` (igual que el panel v1: PBKDF2-SHA256 + AES-256-GCM, AAD «mapa-rd:v3»; misma clave guardada `mapaClaveV3`).
+ *   - Borrador local cifrado con la misma llave (subllave HKDF «mapa-rd:v2-borrador», AAD igual): nada de lo escrito queda en claro en localStorage.
+ *   - Issues v3 (aprobar/descartar/cancelar/reintentar/postule): solo `ref` y la decisión (+ motivo de lista fija). Nunca texto libre (D7).
+ *   - construir(): convierte los datos descifrados en los ítems que pintan las pantallas (mismos campos que usaba el prototipo).
+ * El issue v4 (Postular) lo arma `edicion_v4.js` (EdicionV4), que va cargado antes que este archivo.
+ */
+(function (raiz, fabrica) {
+  var api = fabrica(raiz);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else raiz.AppV2 = api;
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function (raiz) {
+  'use strict';
+
+  var cripto = raiz.crypto || (typeof globalThis !== 'undefined' ? globalThis.crypto : undefined);
+  var REPO_ISSUES = 'https://github.com/rodrigotg2-maker/mapa-rd-k7q2/issues/new';
+  var MOTIVOS = ['inglés', 'área', 'sueldo', 'modalidad', 'otro'];
+  var CLAVE_LS = 'mapaClaveV3';
+  var INFO_BORRADOR = 'mapa-rd:v2-borrador';
+  var MIN_FRASE = 16;
+  var ESPERA_MIN = 15;                       // «Enviando tu decisión…» dura 15 minutos (PLAN_V2 §1.5)
+  var enc = new TextEncoder(), dec = new TextDecoder();
+
+  /* ===== utilidades ===== */
+  function b64d(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  function b64e(u) { var s = ''; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+  function txt(v) { return v == null ? '' : String(v); }
+  function num(v) { return (typeof v === 'number' && isFinite(v)) ? v : null; }
+  function refOk(r) { return /^[0-9a-f]{12}$/.test(txt(r)); }
+  function urlOk(u) { return /^https?:\/\//i.test(u || '') ? String(u) : ''; }
+  function arr(a) { return Array.isArray(a) ? a : []; }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  /* ===== descifrado (esquema 3; el bloque es el mismo en el 4) ===== */
+  function cifradoOk(c) { return !!c && c.algoritmo === 'AES-256-GCM' && c.kdf === 'PBKDF2-SHA256' && Number(c.iteraciones) >= 310000 && !!c.sal && !!c.iv && !!c.datos; }
+  async function claveDeFrase(frase, c) {
+    var base = await cripto.subtle.importKey('raw', enc.encode(String(frase).normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+    var bits = await cripto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64d(c.sal), iterations: Number(c.iteraciones) }, base, 256);
+    return new Uint8Array(bits);
+  }
+  async function abrir(raw, c) {
+    var k = await cripto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt']);
+    var pt = await cripto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(c.iv), additionalData: enc.encode('mapa-rd:v3') }, k, b64d(c.datos));
+    return JSON.parse(dec.decode(pt));
+  }
+  function largoFrase(f) { return Array.from(txt(f).normalize('NFC')).length; }
+  /** Llave guardada en este navegador (la misma del panel v1) si calza con la sal y las iteraciones del bloque; si no, null. */
+  function claveGuardada(c) {
+    var g = null; try { g = JSON.parse(lsGet(CLAVE_LS) || 'null'); } catch (e) {}
+    if (!g || !c || g.sal !== c.sal || Number(g.it) !== Number(c.iteraciones) || !g.k) return null;
+    try { return b64d(g.k); } catch (e) { return null; }
+  }
+  function guardarClave(raw, c) { lsSet(CLAVE_LS, JSON.stringify({ sal: c.sal, it: Number(c.iteraciones), k: b64e(raw) })); }
+  function olvidarClave() { lsDel(CLAVE_LS); }
+
+  /* ===== borrador local cifrado ===== */
+  async function subllaveBorrador(raw) {
+    var h = await cripto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
+    return cripto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode(INFO_BORRADOR) }, h, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function cifrarBorrador(raw, obj) {
+    var iv = cripto.getRandomValues(new Uint8Array(12)), k = await subllaveBorrador(raw);
+    var c = await cripto.subtle.encrypt({ name: 'AES-GCM', iv: iv, additionalData: enc.encode(INFO_BORRADOR), tagLength: 128 }, k, enc.encode(JSON.stringify(obj)));
+    return JSON.stringify({ v: 1, iv: b64e(iv), c: b64e(new Uint8Array(c)) });
+  }
+  /** El objeto guardado o null (sin borrador, ilegible o cifrado con otra llave). */
+  async function descifrarBorrador(raw, texto) {
+    if (!texto) return null;
+    try {
+      var o = JSON.parse(texto), k = await subllaveBorrador(raw);
+      var p = await cripto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(o.iv), additionalData: enc.encode(INFO_BORRADOR), tagLength: 128 }, k, b64d(o.c));
+      return JSON.parse(dec.decode(p));
+    } catch (e) { return null; }
+  }
+
+  /* ===== issues v3 (como el panel v1): solo ref y decisión ===== */
+  function urlV3(ref, accion, motivo) {
+    if (!refOk(ref)) return '';
+    if (['aprobar', 'descartar', 'cancelar', 'reintentar', 'postule'].indexOf(accion) < 0) return '';
+    var cuerpo = 'ref: ' + ref + '\ndecision: ' + accion;
+    if (accion === 'descartar') {
+      if (MOTIVOS.indexOf(motivo) < 0) return '';
+      cuerpo += '\nmotivo: ' + motivo;
+    }
+    return REPO_ISSUES + '?title=' + encodeURIComponent('decision ' + ref + ' ' + accion) + '&body=' + encodeURIComponent(cuerpo) + '&labels=decision';
+  }
+
+  /* ===== portales ===== */
+  var NOMBRES = { getonboard: 'Get on Board', laborum: 'Laborum', linkedin: 'LinkedIn', linkedinpublico: 'LinkedIn', indeed: 'Indeed', indeedconector: 'Indeed',
+    trabajando: 'Trabajando', computrabajo: 'Computrabajo', chiletrabajos: 'Chiletrabajos', bne: 'BNE', empleospublicos: 'Empleos Públicos' };
+  var SIN_POSTULADOR = { empleospublicos: 1, bne: 1 };
+  function clavePortal(p) { return txt(p).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, ''); }
+  function nombrePortal(p) { var k = clavePortal(p); return NOMBRES[k] || (txt(p) ? txt(p).charAt(0).toUpperCase() + txt(p).slice(1) : ''); }
+
+  /* ===== fechas ===== */
+  function diasEntre(f, hoy) {
+    var a = /^(\d{4})-(\d{2})-(\d{2})/.exec(txt(f)), b = /^(\d{4})-(\d{2})-(\d{2})/.exec(txt(hoy));
+    if (!a || !b) return null;
+    return Math.round((Date.UTC(+b[1], +b[2] - 1, +b[3]) - Date.UTC(+a[1], +a[2] - 1, +a[3])) / 864e5);
+  }
+  function hora(iso) { var m = /T(\d{2}:\d{2})/.exec(txt(iso)); return m ? m[1] : ''; }
+  function fechaCorta(f, hoy) {
+    var a = /^(\d{4})-(\d{2})-(\d{2})/.exec(txt(f)); if (!a) return '';
+    var M = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    return (+a[3]) + ' ' + M[+a[2] - 1] + (a[1] !== txt(hoy).slice(0, 4) ? ' ' + a[1] : '');
+  }
+  function fechaTxt(f, hoy) { var d = diasEntre(f, hoy); return d === null ? '' : d === 0 ? 'Hoy' : d === 1 ? 'Ayer' : fechaCorta(f, hoy); }
+  function fechaHora(iso, hoy) { if (!iso) return ''; var d = diasEntre(iso, hoy), h = hora(iso); return ((d === 0 ? 'Hoy' : d === 1 ? 'Ayer' : fechaCorta(iso, hoy)) + ' ' + h).trim(); }
+
+  /** Milisegundos de una fecha-hora SIN zona del VPS (hora de Chile continental, America/Santiago); con zona (Z o +hh:mm) se respeta. NaN si no se entiende. */
+  function msChile(iso) {
+    var t = txt(iso), m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?$/.exec(t);
+    if (!m) return NaN;
+    if (m[7]) return Date.parse(t);
+    var guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+    try {
+      var f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Santiago', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+      var wall = function (ms) { var o = {}; f.formatToParts(new Date(ms)).forEach(function (x) { o[x.type] = +x.value; }); return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute, o.second); };
+      var r = guess - (wall(guess) - guess);
+      return guess - (wall(r) - r);
+    } catch (e) { return guess + 3 * 3600000; }
+  }
+
+  /** Expectativa en dólares: «3500», «3.500» o «$ 3500 USD»; entero entre 300 y 30.000 (misma regla que portales.base.usd_valido del VPS). */
+  function usdOk(valor) {
+    var t = txt(valor).replace(/usd|[$\s]/gi, '');
+    if (!(/^\d{1,3}(?:\.\d{3})+$/.test(t) || /^\d+$/.test(t))) return false;
+    var n = parseInt(t.replace(/\./g, ''), 10);
+    return n >= 300 && n <= 30000;
+  }
+
+  /* ===== formulario previsto -> filas del prototipo ===== */
+  // Fila: {id (campo_id), q, t: text|area|opts|file|locked|sens, o: perfil|guardada|sugerida|falta|portal|sens|cv, v, req, opts, why, nota, ph, num, editable}
+  var M_PERFIL = 'Lo pone el portal desde tu perfil';
+  function filaDeCampo(c) {
+    var t = txt(c.tipo), fila = { id: txt(c.campo_id), q: txt(c.etiqueta), v: '', req: c.obligatorio === true, opts: arr(c.opciones).map(txt), why: '', nota: '', ph: '', num: c.numerico === true, usd: c.usd === true, editable: false };
+    var resp = c.respuesta == null ? '' : txt(c.respuesta);
+    if (t === 'archivo') {
+      if (c.origen === 'perfil' && resp) return Object.assign(fila, { t: 'file', o: 'cv', v: resp, req: false });
+      return Object.assign(fila, { t: 'sens', o: 'sens', nota: txt(c.motivo) || 'Es un archivo tuyo: súbelo en el portal.', req: c.obligatorio === true && c.resoluble === false });
+    }
+    if (c.bloqueado === true || (c.prellenado === true && c.editable === false)) {
+      return Object.assign(fila, { t: 'locked', o: 'portal', v: c.bloqueado === true ? M_PERFIL : (resp || M_PERFIL), req: false });
+    }
+    if (c.resoluble === false || c.editable === false || c.sensible === true || t === 'casilla') {
+      return Object.assign(fila, { t: 'sens', o: 'sens', nota: txt(c.motivo) || 'Es un dato tuyo: no lo propongo ni viaja en la app.', req: c.obligatorio === true && c.origen === 'falta' && c.resoluble === false });
+    }
+    var origen = c.origen === 'agente' ? 'sugerida' : (c.origen === 'perfil' || c.origen === 'guardada' || c.origen === 'falta') ? c.origen : 'guardada';
+    fila.o = origen;
+    fila.editable = true;
+    fila.t = (t === 'select' || t === 'radio') ? 'opts' : t === 'textarea' ? 'area' : 'text';
+    fila.v = resp;
+    if (origen === 'sugerida') fila.why = txt(c.motivo);
+    if (origen === 'falta') { fila.nota = txt(c.motivo); if (/enlace|link|url/i.test(txt(c.etiqueta) + ' ' + txt(c.motivo))) fila.ph = 'https://'; }
+    return fila;
+  }
+
+  /* ===== modelo de pantalla ===== */
+  /** D: datos publicados (parte en claro, para las fechas y la búsqueda). priv: bloque descifrado. Devuelve {items, portales, pausas, hoy, preparacion}. */
+  function construir(D, priv) {
+    D = D || {}; priv = priv || {};
+    var hoy = /^\d{4}-\d{2}-\d{2}$/.test(D.hoy || '') ? D.hoy : new Date().toISOString().slice(0, 10);
+    var prep = priv.preparacion && typeof priv.preparacion === 'object' ? priv.preparacion : {};
+    var portInfo = prep.portales && typeof prep.portales === 'object' ? prep.portales : {};
+    // Se une por `ref` y, si el ítem no lo trae, por `id` (solo dentro de la memoria; el id real nunca sale a pantalla ni a un issue).
+    var porRef = function (lista) {
+      var m = {};
+      arr(lista).forEach(function (x) { if (!x) return; if (refOk(x.ref)) m[x.ref] = x; else if (x.id != null) m['#' + x.id] = x; });
+      return m;
+    };
+    var previstos = porRef(priv.previstos), kitsA = porRef(priv.kits_asistidos), kitsV = porRef(priv.kits), rechazos = porRef(priv.rechazos);
+    var de = function (m, x) { return m[x.ref] || m['#' + x.id] || null; };
+    var n = 0, items = [];
+    var listoTxt = hora(prep.proxima) || '';
+
+    function base(x, extra) {
+      var ref = refOk(x.ref) ? x.ref : '';
+      return Object.assign({ id: ref || ('sr' + (++n)), ref: ref, sinRef: !ref, estadoReal: txt(x.estado), cargo: txt(x.titulo), empresa: txt(x.empresa), portal: nombrePortal(x.portal),
+        portalKey: clavePortal(x.portal), pts: num(x.puntaje), enlace: urlOk(x.enlace), fecha: txt(x.fecha), razones: [], brechas: [], msg: '', form: [], cambio: false, motivo: '', listo: '',
+        previsto: null, terminar: false, msgReq: false, avisoTxt: '', c: 0, rev: true, listaKit: false }, extra);
+    }
+    function modoDe(m, key) { return m === 'asistida' || (portInfo[key] && portInfo[key].asistido === true) ? 'asist' : 'auto'; }
+
+    arr(priv.bandeja && priv.bandeja.items).forEach(function (b) {
+      if (!b || typeof b !== 'object') return;
+      var it = base(b), key = it.portalKey, info = portInfo[key] || null, pv = de(previstos, b), p = pv && pv.preparacion && typeof pv.preparacion === 'object' ? pv.preparacion : null;
+      var br = txt(b.brechas).trim();
+      it.razones = txt(b.por_que).split(/\s*,\s*/).filter(Boolean).map(function (t) { return t.charAt(0).toUpperCase() + t.slice(1); });
+      it.brechas = br && !/^sin\b/i.test(br) ? [br] : [];
+      it.msg = txt(b.mensaje);
+      it.modo = SIN_POSTULADOR[key] ? 'aviso' : modoDe(txt(b.modo), key);
+      var est = txt(b.estado) || 'en_bandeja';
+      if (pv && pv.edicion && num(pv.edicion.cambios) > 0) it.c = pv.edicion.cambios;
+      if (it.modo === 'aviso') { it.st0 = 'solo_aviso'; items.push(it); return; }
+      if (it.modo === 'asist') {                       // kit editable dentro de la app; el clic final lo da él en el portal
+        var k = de(kitsA, b);
+        it.st0 = 'preparado'; it.listaKit = true;
+        if (k) {
+          it.msg = txt(k.mensaje) || it.msg; it.enlace = urlOk(k.enlace) || it.enlace;
+          it.form = arr(k.respuestas).map(function (r, i) {
+            var v = r && r.respuesta != null ? txt(r.respuesta) : '', o = r && (r.origen === 'perfil' || r.origen === 'guardada') ? r.origen : 'falta';
+            return { id: 'k' + i, q: txt(r && r.pregunta), t: v.length > 120 ? 'area' : 'text', o: o, v: v, req: true, opts: [], why: '', nota: o === 'falta' ? 'Esta no la tengo guardada: escríbela y cópiala.' : '', ph: '', num: false, editable: true };
+          });
+          if (k.cv || b.cv) it.form.push({ id: 'cv', q: 'Currículum', t: 'file', o: 'cv', v: txt(k.cv || b.cv), req: false, opts: [], why: '', nota: '', ph: '', num: false, editable: false });
+        } else if (b.cv) it.form.push({ id: 'cv', q: 'Currículum', t: 'file', o: 'cv', v: txt(b.cv), req: false, opts: [], why: '', nota: '', ph: '', num: false, editable: false });
+        items.push(it); return;
+      }
+      // portal automático
+      var aprobable = !!(info && info.activo === true && info.pausa_total !== true);      // se puede aprobar como en el v1: prueba en seco y captura por Telegram
+      var ok = !!(info && info.activo === true && info.preparar_ok === true && info.pausa_total !== true && info.pausa_preparacion !== true);
+      var rz = de(rechazos, b);
+      if (p && (est === 'preparado' || est === 'falta_respuesta') && p.estado !== 'no_preparable') {
+        it.st0 = 'preparado';
+        it.formHash = txt(p.form_hash);
+        it.terminar = p.terminar_en_portal === true;
+        it.msg = p.mensaje == null ? '' : txt(p.mensaje);
+        var campos = arr(p.campos);
+        it.form = campos.filter(function (c) { return c && txt(c.tipo) !== 'mensaje'; }).map(filaDeCampo);
+        it.msgReq = campos.some(function (c) { return c && txt(c.tipo) === 'mensaje' && c.origen === 'falta' && c.obligatorio === true && c.resoluble !== false; });
+        it.previsto = { form_hash: it.formHash, mensaje: p.mensaje == null ? null : txt(p.mensaje), campos: campos.map(function (c) { return { campo_id: txt(c.campo_id), respuesta: c.respuesta == null ? null : txt(c.respuesta) }; }) };
+        if (rz) { it.rechazoFecha = txt(rz.fecha); it.rechazoMs = msChile(rz.fecha); it.motivo = txt(rz.motivo); it.cambio = /formulario cambió/i.test(it.motivo); }
+        items.push(it); return;
+      }
+      if (p && p.estado === 'no_preparable') { it.st0 = 'en_revision_portal'; it.aprobable = aprobable; it.avisoTxt = txt(p.motivo) ? 'No se pudo preparar: ' + txt(p.motivo) : ''; items.push(it); return; }
+      if (est === 'preparando' || (est === 'en_bandeja' && ok)) { it.st0 = 'preparando'; it.listo = listoTxt || '…'; items.push(it); return; }
+      if (est === 'preparado' || est === 'falta_respuesta') { it.st0 = 'preparando'; it.listo = listoTxt || '…'; items.push(it); return; }   // sin formulario previsto todavía
+      it.st0 = 'en_revision_portal'; it.aprobable = aprobable; items.push(it);
+    });
+
+    // postulaciones que ya salieron de la bandeja (y los kits que quedaron a medias)
+    arr(priv.postulaciones).forEach(function (x) {
+      if (!x || typeof x !== 'object') return;
+      var it = base(x), key = it.portalKey, info = portInfo[key] || null, pv = de(previstos, x);
+      it.modo = modoDe(txt(x.modo), key);
+      var e = txt(x.estado); it.st0 = e === 'aprobada' ? 'en_cola' : e;
+      it.rev = false;
+      if (pv && pv.edicion && num(pv.edicion.cambios) > 0) it.c = pv.edicion.cambios;
+      if (e === 'kit_enviado') {
+        var k = de(kitsV, x);
+        if (k) {
+          it.rev = true;
+          it.msg = txt(k.mensaje); it.enlace = urlOk(k.enlace) || it.enlace;
+          it.form = arr(k.respuestas).map(function (r, i) {
+            var v = r && r.respuesta != null ? txt(r.respuesta) : '';
+            return { id: 'k' + i, q: txt(r && r.pregunta), t: v.length > 120 ? 'area' : 'text', o: v ? (r.origen === 'perfil' ? 'perfil' : 'guardada') : 'falta', v: v, req: true, opts: [], why: '', nota: v ? '' : 'Esta no la tengo guardada: escríbela y cópiala.', ph: '', num: false, editable: true };
+          });
+          if (k.cv || x.cv) it.form.push({ id: 'cv', q: 'Currículum', t: 'file', o: 'cv', v: txt(k.cv || x.cv), req: false, opts: [], why: '', nota: '', ph: '', num: false, editable: false });
+        }
+      }
+      items.push(it);
+    });
+
+    // Búsqueda por fuente (parte en claro) + postuladores en pausa (cifrado)
+    var fuentes = D.busqueda && Array.isArray(D.busqueda.fuentes) ? D.busqueda.fuentes : [];
+    var portales = fuentes.filter(function (f) { return f && typeof f === 'object'; }).map(function (f) {
+      var key = clavePortal(f.fuente), est = ['ok', 'pausada', 'bloqueada', 'error', 'sin_correr'].indexOf(f.estado) >= 0 ? f.estado : 'error';
+      var info = portInfo[key.replace(/publico$|conector$/, '')] || portInfo[key] || null;
+      var modo = SIN_POSTULADOR[key] ? 'Solo aviso' : (info && info.asistido === true) || ['linkedin', 'linkedinpublico', 'indeed', 'indeedconector', 'trabajando', 'laborum', 'computrabajo'].indexOf(key) >= 0 ? 'Asistido' : 'En prueba';
+      var hasta = f.pausa_hasta ? (diasEntre(f.pausa_hasta, hoy) === 0 ? hora(f.pausa_hasta) : fechaHora(f.pausa_hasta, hoy)) : '';
+      return { n: nombrePortal(f.fuente), m: modo, h: f.ultima_corrida ? (diasEntre(f.ultima_corrida, hoy) === 0 ? hora(f.ultima_corrida) : fechaHora(f.ultima_corrida, hoy)) : 'nunca',
+        l: num(f.leidos) || 0, nu: num(f.nuevos) || 0, est: est, hasta: hasta, motivo: txt(f.motivo), sub: f.modo === 'conector' ? 'Conector oficial' : f.modo === 'anonima' ? 'Búsqueda sin cuenta' : '' };
+    });
+    var pausas = arr(priv.pausas_portal).filter(function (x) { return x && typeof x === 'object' && x.portal; }).map(function (x) {
+      return { n: nombrePortal(x.portal), clave: clavePortal(x.portal), desde: x.desde ? fechaHora(x.desde, hoy) : '', motivo: txt(x.motivo) };
+    });
+    var franja = Array.isArray(prep.franja) && prep.franja.length === 2 ? prep.franja : ['09:00', '20:00'];
+    return { items: items, portales: portales, pausas: pausas, hoy: hoy, franja: franja, proxima: txt(prep.proxima), portInfo: portInfo,
+      generadoMs: msChile(D.generado), actualizado: D.busqueda && D.busqueda.actualizado ? txt(D.busqueda.actualizado) : '' };
+  }
+
+  /** ¿El portal está «en prueba»? Sí mientras `preparacion.portales[p].modo` no sea «real» (lo publica actualizar.py con las dos llaves; sin dato se asume prueba). */
+  function enPrueba(model, it) { var i = model.portInfo[it.portalKey]; return !!i && i.modo !== 'real'; }
+
+  /** ¿Una pretensión de renta está escrita como monto (1.500.000 o $ 1500000, entre 100.000 y 50.000.000)? Misma regla que previsto.numero_de_renta del VPS. */
+  function montoOk(valor) {
+    var t = txt(valor).trim().replace(/^\$\s*/, '');
+    if (!(/^\d{1,3}(?:\.\d{3})+$/.test(t) || /^\d+$/.test(t))) return false;
+    var n = parseInt(t.replace(/\./g, ''), 10);
+    return n >= 100000 && n <= 50000000;
+  }
+
+  /* ===== métodos compartidos por las dos pantallas (se copian al componente con AppV2.mezclar(this)) ===== */
+  var PLACEHOLDER = /\[(?:CONFIRMAR|URL_LINKEDIN|TEL[ÉE]FONO|CORREO|PHONE|EMAIL|LINKEDIN_URL)\]/i;
+  var LS = { marcas: 'postV2:marcas', tab: 'postV2:tab', borrador: 'postV2:borrador' };
+  var METODOS = {
+    EDIT: ['text', 'area', 'opts'],
+    TOT: 2500,
+    item: function (id) { return this.items().find(function (i) { return i.id === id; }); },
+    items: function () { return this._items || []; },
+    empty: function (v) { return !String(v == null ? '' : v).trim(); },
+    prueba: function (it) { return !!it && !!this._model && enPrueba(this._model, it); },
+    hhmm: function (t) { var d = t ? new Date(t) : new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); },
+    toast: function (t, act, actTxt) { var self = this; clearTimeout(this._tt); this.setState({ toast: { t: t, act: act, actTxt: actTxt } }); this._tt = setTimeout(function () { self.setState({ toast: null }); }, 4500); },
+    fuera: function () {
+      var f = (this._model && this._model.franja) || ['09:00', '20:00'], h = this.hhmm();
+      return h < f[0] || h >= f[1];
+    },
+    persist: function (k, v) { lsSet(LS[k] || ('postV2:' + k), typeof v === 'string' ? v : JSON.stringify(v)); },
+
+    /* --- datos y bloqueo --- */
+    cargar: function () {
+      var D = raiz.DATOS_MAPA;
+      if (!D) { this.setState({ missing: true }); return; }
+      var self = this;
+      this.setState({ data: D }, function () { self.autoAbrir(); });
+    },
+    autoAbrir: async function () {
+      var D = this.state.data, c = D && D.cifrado;
+      if (!cifradoOk(c) || this.state.priv || !(cripto && cripto.subtle)) return;
+      var raw = claveGuardada(c);
+      if (!raw) return;
+      try { var priv = await abrir(raw, c); await this.entrar(raw, priv); }
+      catch (e) { olvidarClave(); }
+    },
+    abrirFrase: async function () {
+      if (this._busy) return;
+      var D = this.state.data, c = D && D.cifrado, f = this.state.phrase || '', self = this;
+      var fallo = function (m) { self.setState({ err: m, busy: false }); };
+      if (!D) return fallo('No se pudieron cargar los datos del mapa. Revisa tu conexión y vuelve a abrir la página.');
+      if (!(c && c.datos)) return fallo('Estos datos no vienen cifrados: la app v2 los necesita cifrados (esquema 4).');
+      if (!cifradoOk(c)) return fallo('Los datos cifrados no tienen un formato válido.');
+      if (largoFrase(f) < MIN_FRASE) return fallo('La frase tiene que tener al menos 16 caracteres.');
+      if (!(cripto && cripto.subtle)) return fallo('Este navegador no permite descifrar aquí (hace falta una página segura, https).');
+      this._busy = true; this.setState({ busy: true, err: null });
+      var raw, priv;
+      try { raw = await claveDeFrase(f, c); priv = await abrir(raw, c); }
+      catch (e) { this._busy = false; return fallo('Esa frase no abre los datos. Revisa mayúsculas, tildes y espacios.'); }
+      guardarClave(raw, c);
+      try { await this.entrar(raw, priv); } finally { this._busy = false; }
+      this.setState({ phrase: '', busy: false, err: null });
+    },
+    /** Con la llave ya lista: arma el modelo y recupera el borrador cifrado (descarta lo de formularios que cambiaron). */
+    entrar: async function (raw, priv) {
+      this._raw = raw;
+      var M = construir(this.state.data, priv);
+      this._model = M; this._items = M.items;
+      var b = await descifrarBorrador(raw, lsGet(LS.borrador));
+      var edits = {}, save = {}, recovered = {}, self = this;
+      var be = (b && b.edits) || {}, bs = (b && b.save) || {};
+      Object.keys(be).forEach(function (id) {
+        var it = M.items.find(function (i) { return i.id === id; }), e = be[id];
+        if (!it || !e || it.rev === false || ['preparado', 'kit_enviado'].indexOf(it.st0) < 0 || (e.h || '') !== (it.formHash || '')) return;
+        edits[id] = e; if (bs[id]) save[id] = bs[id];
+        if (self.changes(it, edits).n) recovered[id] = 1;
+      });
+      this.setState({ priv: priv, edits: edits, save: save, recovered: recovered, err: null });
+      if (Object.keys(recovered).length) this.toast('Recuperé tus cambios sin enviar');
+      if (JSON.stringify(Object.keys(be).sort()) !== JSON.stringify(Object.keys(edits).sort())) this.guardarBorrador(edits, save);
+    },
+    olvidar: function () {
+      olvidarClave(); this._raw = null; this._model = null; this._items = [];
+      this.setState({ priv: null, edits: {}, save: {}, recovered: {}, sel: null, sheet: null, phrase: '', err: null, busy: false, postUrl: null });
+    },
+
+    /* --- borrador local cifrado --- */
+    guardarBorrador: function (edits, save) {
+      var self = this;
+      clearTimeout(this._tb);
+      this._tb = setTimeout(async function () {
+        if (!self._raw) return;
+        var vacio = !Object.keys(edits).some(function (k) { return Object.keys(edits[k] || {}).some(function (c) { return c !== 'h'; }); }) && !Object.keys(save).some(function (k) { return Object.keys(save[k] || {}).length; });
+        try { if (vacio) lsDel(LS.borrador); else lsSet(LS.borrador, await cifrarBorrador(self._raw, { v: 1, edits: edits, save: save })); } catch (e) {}
+      }, 250);
+    },
+    setEdits: function (E) { this.setState({ edits: E }); this.guardarBorrador(E, this.state.save); },
+    setSave: function (sa) { this.setState({ save: sa }); this.guardarBorrador(this.state.edits, sa); },
+    val: function (it, q, E) {
+      var A = ((E || this.state.edits)[it.id] || {}).a || {};
+      return Object.prototype.hasOwnProperty.call(A, q.id) ? A[q.id] : q.v;
+    },
+    msgOf: function (it, E) { var e = (E || this.state.edits)[it.id] || {}; return e.msg != null ? e.msg : it.msg; },
+    changes: function (it, E) {
+      E = E || this.state.edits;
+      var e = E[it.id] || {}, n = 0, len = 0, self = this;
+      if (e.msg != null && e.msg !== it.msg) { n++; len += e.msg.length; }
+      (it.form || []).forEach(function (q) { if (!q.editable) return; var v = self.val(it, q, E); if (String(v) !== String(q.v)) { n++; len += String(v).length; } });
+      return { n: n, len: len };
+    },
+    nMissing: function (it) {
+      var self = this, n = (it.form || []).filter(function (q) { return q.req && self.EDIT.indexOf(q.t) >= 0 && self.empty(self.val(it, q)); }).length;
+      if (it.msgReq && this.empty(this.msgOf(it))) n++;
+      return n;
+    },
+    sensReq: function (it) { return it.terminar === true; },
+    setAns: function (it, q, v) {
+      var E = Object.assign({}, this.state.edits), e = Object.assign({}, E[it.id] || {}), a = Object.assign({}, e.a || {});
+      if (String(v) === String(q.v)) delete a[q.id]; else a[q.id] = v;
+      e.a = a; e.h = it.formHash || ''; E[it.id] = e; this.setEdits(E);
+    },
+    setMsg: function (it, v) {
+      var E = Object.assign({}, this.state.edits), e = Object.assign({}, E[it.id] || {});
+      if (v === it.msg) delete e.msg; else e.msg = v;
+      e.h = it.formHash || ''; E[it.id] = e; this.setEdits(E);
+    },
+    detect: function (s) {
+      s = String(s || '');
+      if (/\b\d{1,2}\.?\d{3}\.?\d{3}\s?-\s?[\dkK]\b/.test(s)) return 'Esto parece un RUT: ese dato lo pones tú en el portal.';
+      if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(s)) return 'Esto parece un correo: ese dato lo pones tú en el portal.';
+      if (/(\+?56[\s-]?)?\b9[\s-]?\d{4}[\s-]?\d{4}\b/.test(s)) return 'Esto parece un teléfono: ese dato lo pones tú en el portal.';
+      if (/(clave|contraseña|password)\s*[:=]/i.test(s)) return 'Esto parece una clave: esa la pones tú en el portal.';
+      var k = raiz.EdicionV4 && raiz.EdicionV4.datoPersonal(s);       // la misma regla D11 que aplica el VPS
+      if (k) return 'Esto parece un ' + (k === 'correo' ? 'correo' : k === 'RUT' ? 'RUT' : 'teléfono') + ': ese dato lo pones tú en el portal.';
+      return null;
+    },
+    /** Error de una fila de texto: respeta `numerico` (renta: solo el monto) y la regla D11. */
+    errFila: function (q, v) {
+      v = String(v == null ? '' : v);
+      if (q.usd && v.trim()) return usdOk(v) ? null : 'Escribe solo el monto en dólares, un entero entre 300 y 30.000 (por ejemplo 3500).';
+      if (q.num && v.trim()) return montoOk(v) ? null : 'Escribe solo el monto, por ejemplo 1.500.000.';
+      return this.detect(v) || (v.length > 1200 ? 'Máximo 1 200 caracteres.' : null);
+    },
+    errMsg: function (v) {
+      return this.detect(v) || (PLACEHOLDER.test(v) ? 'El mensaje trae marcas por reemplazar (por ejemplo [CONFIRMAR]).' : (v.length > 2000 ? 'Máximo 2 000 caracteres: acórtalo.' : null));
+    },
+    copy: function (key, t) {
+      var self = this;
+      var ok = function () { var c = Object.assign({}, self.state.copied); c[key] = 1; self.setState({ copied: c }); setTimeout(function () { var c2 = Object.assign({}, self.state.copied); delete c2[key]; self.setState({ copied: c2 }); }, 1600); };
+      var viejo = function () { try { var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select(); if (document.execCommand('copy')) ok(); ta.remove(); } catch (e) {} };
+      try { if (navigator.clipboard && raiz.isSecureContext) { navigator.clipboard.writeText(t).then(ok, viejo); return; } } catch (e) {}
+      viejo();
+    },
+    /** Abre una URL en pestaña nueva desde un clic. false (con aviso) si el navegador la bloqueó. */
+    abrir: function (url) {
+      var w = null; try { w = raiz.open(url, '_blank'); } catch (e) {}
+      if (!w) { this.toast('Tu navegador bloqueó la pestaña. Permite ventanas emergentes e inténtalo de nuevo.'); return false; }
+      try { w.opener = null; } catch (e) {}
+      return true;
+    },
+
+    /* --- marcas locales de lo que ya abriste en GitHub (solo ref y acción; nada del contenido) --- */
+    marca: function (it) {
+      var m = (this.state.marcas || {})[it.id];
+      if (m && m.a === 'cancelar' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].indexOf(it.estadoReal) >= 0) return null;   // cancelar un ítem que sigue preparado no lo esconde
+      if (!m || it.sinRef || m.e !== it.estadoReal || Date.now() - m.t > 30 * 864e5) return null;
+      if (m.a === 'postular' && it.rechazoMs > m.t) return null;   // el VPS ya contestó que no la aplicó
+      return m;
+    },
+    setMarca: function (it, a, extra) {
+      if (it.sinRef) return;
+      var lim = Date.now() - 30 * 864e5, marcas = {};
+      Object.entries(this.state.marcas || {}).forEach(function (kv) { if (kv[1] && kv[1].t > lim) marcas[kv[0]] = kv[1]; });
+      marcas[it.id] = Object.assign({ a: a, e: it.estadoReal, t: Date.now() }, extra || {});
+      this.setState({ marcas: marcas }); this.persist('marcas', marcas);
+    },
+    quitarMarca: function (it) {
+      var marcas = Object.assign({}, this.state.marcas || {}); delete marcas[it.id];
+      this.setState({ marcas: marcas }); this.persist('marcas', marcas);
+    },
+    /** Estado de pantalla: el del dato real, o el que dejó una marca local («Enviando tu decisión…» dura 15 min). */
+    stOf: function (it) {
+      var m = this.marca(it), st = it.st0, perdido = false, d = {};
+      if (st === 'preparado' && it.motivo) st = 'no_aplicada';
+      if (m) {
+        var vig = Date.now() - m.t < ESPERA_MIN * 60000;
+        if (m.a === 'kit') st = 'kit_enviado';                                         // local: no pasó por GitHub
+        else if (!vig && !(Date.now() - m.t >= 0 && this._model && this._model.generadoMs <= m.t + 5 * 60000)) { perdido = true; d.sinSubmit = true; }   // 15 min Y datos posteriores a la marca (+1 ciclo): «¿No alcanzaste a tocar Submit?»
+        else if (!vig) { d.recarga = true; if (m.a === 'postular' || m.a === 'aprobar' || m.a === 'reintentar') st = 'decision_enviada'; else if (m.a === 'descartar') { st = 'descartada'; d.motivo = m.m || ''; } else if (m.a === 'cancelar') st = 'cancelacion_enviada'; else if (m.a === 'postule') { st = 'enviada'; d.mano = true; } }   // datos más viejos que la marca: se mantiene su estado
+        else if (m.a === 'postular' || m.a === 'aprobar' || m.a === 'reintentar') st = 'decision_enviada';
+        else if (m.a === 'descartar') { st = 'descartada'; d.motivo = m.m || ''; }
+        else if (m.a === 'cancelar') st = 'cancelacion_enviada';
+        else if (m.a === 'postule') { st = 'enviada'; d.mano = true; }
+        d.t = m.t; d.hora = this.hhmm(m.t); d.a = m.a;
+      }
+      return { st: st, perdido: perdido, d: d };
+    },
+    ST: function () {
+      var P = function (t, bg, fg) { return { t: t, bg: bg, fg: fg }; }, g = P('', '#EEF1F5', '#3C4552'), gd = P('', '#4A5562', '#fff'), con = function (b, t) { return Object.assign({}, b, { t: t }); };
+      return {
+        en_bandeja: con(g, 'Por revisar'), en_revision_portal: con(g, 'En revisión'), solo_aviso: con(g, 'Solo aviso'), preparando: con(g, 'Preparando formulario'),
+        preparado: P('Formulario listo', '#DDF0E4', '#1F5E3B'), falta_respuesta: P('Falta tu respuesta', '#FBE3C8', '#8A4B0B'),
+        decision_enviada: P('Enviando tu decisión…', '#E3EFF9', '#1D4E73'), cancelacion_enviada: P('Cancelación enviada', '#E3EFF9', '#1D4E73'),
+        en_cola: P('Aprobada, en cola', '#2378B5', '#fff'), aprobada: P('Aprobada, en cola', '#2378B5', '#fff'), enviando: P('Postulando…', '#2378B5', '#fff'),
+        kit_enviado: P('Kit listo, falta postular', '#FBE3C8', '#8A4B0B'), seco_ok: P('Probada (sin enviar)', '#E3EFF9', '#1D4E73'), enviada: P('Enviada', '#2E8B57', '#fff'),
+        manual: P('Falta que postules tú', '#FBE3C8', '#8A4B0B'),
+        respuesta: P('Respondió', '#1F5E3B', '#fff'), entrevista: P('Entrevista', '#5B3FA0', '#fff'), oferta: P('Oferta', '#5B3FA0', '#fff'),
+        no_aplicada: P('No se aplicó', '#FBE1E5', '#8E1F30'), requiere_accion: P('Requiere tu acción', '#B3263A', '#fff'), error: P('Error', '#B3263A', '#fff'),
+        rechazo: con(gd, 'Rechazo'), sin_respuesta: con(gd, 'Sin respuesta'), cerrada: con(gd, 'Cerrada'), descartada: con(gd, 'Descartada')
+      };
+    },
+    lineOf: function (it, st, perdido) {
+      var L = function (icon, t, fg, bg, act) { return { icon: icon, t: t, fg: fg, bg: bg, act: act || '' }; };
+      var G = ['#3C4552', '#EEF1F5'], O = ['#8A4B0B', '#FBE3C8'];
+      if (perdido && st !== 'kit_enviado') return L('help', (st === 'preparado' ? 'Formulario listo. ' : '') + '¿No alcanzaste a tocar Submit?', O[0], O[1], st === 'preparado' ? 'Postular de nuevo' : 'Revisar de nuevo');
+      if (st === 'preparando') return L('hourglass_top', 'Preparando formulario… listo cerca de ' + (it.listo || '…'), G[0], G[1]);
+      if (st === 'solo_aviso') return L('info', 'Todavía no se postula desde la app', G[0], G[1]);
+      if (st === 'en_revision_portal' && it.aprobable) return L('send', 'Formulario aún no preparado: puedes postular igual y te llega la captura', G[0], G[1]);
+      if (st === 'en_revision_portal') return L('pending', 'En revisión: todavía no se puede preparar', G[0], G[1]);
+      if (st === 'no_aplicada') return L('error', 'Tu postulación no se aplicó: ' + it.motivo, '#8E1F30', '#FBE1E5', 'Revisar de nuevo');
+      if (st === 'kit_enviado') return L('back_hand', 'Kit listo, falta postular', O[0], O[1]);
+      if (it.modo === 'asist') return L('back_hand', 'Postulas tú en el portal', '#5C4A26', '#F7F1E7');
+      var m = this.nMissing(it);
+      if (m) return L('edit', 'Falta ' + m + (m > 1 ? ' respuestas tuyas' : ' respuesta tuya'), O[0], O[1]);
+      if (this.sensReq(it)) return L('lock', 'Formulario listo · el RUT lo pones tú', '#1F5E3B', '#DDF0E4');
+      return L('check_circle', 'Formulario listo para revisar', '#1F5E3B', '#DDF0E4');
+    },
+
+    /* --- Postular: arma el issue v4 cifrado y lo deja listo; el clic final abre la pestaña (así no la bloquea el navegador) --- */
+    openPost: async function (it) {
+      var self = this;
+      this.setState({ sheet: { k: 'post', id: it.id }, postUrl: null, postMsg: '' });
+      try {
+        var sv = this.state.save[it.id] || {}, resp = {};
+        (it.form || []).filter(function (q) { return q.editable; }).forEach(function (q) { resp[q.id] = { valor: String(self.val(it, q)), guardar: sv[q.id] === true }; });
+        var r = await raiz.EdicionV4.prepararIssue(this._raw, it.ref, it.previsto, { mensaje: this.msgOf(it), respuestas: resp });
+        if (!this.state.sheet || this.state.sheet.id !== it.id) return;
+        this.setState({ postUrl: r.cabe ? r.url : '', postMsg: r.cabe ? '' : 'Tu edición es muy larga: acórtala o usa /edito en el bot.' });
+      } catch (e) { this.setState({ postUrl: '', postMsg: 'No pude cifrar tu decisión. Abre de nuevo la frase.' }); }
+    },
+    confirmarPost: function () {
+      var S = this.state, it = S.sheet && this.item(S.sheet.id);
+      if (!it || !S.postUrl) return false;
+      if (!this.abrir(S.postUrl)) return false;
+      this.setMarca(it, S.sheet.v3 === 'aprobar' ? 'aprobar' : 'postular');
+      var rc = Object.assign({}, S.recovered); delete rc[it.id];
+      this.setState({ sheet: null, sel: null, recovered: rc, postUrl: null });
+      this.toast('Se abrió GitHub en otra pestaña: toca Submit allá.');
+      return true;
+    },
+    /** «Postular» sin formulario previsto (portal automático encendido) o «Pedir el kit» (asistido): issue v3 `aprobar` como el v1. Sin cifrar: solo ref y decisión. */
+    openAprobar: function (it) {
+      var url = urlV3(it.ref, 'aprobar');
+      if (!url) { this.toast('Este aviso no trae ref: no se puede decidir desde la app.'); return; }
+      this.setState({ sheet: { k: 'post', id: it.id, v3: 'aprobar' }, postUrl: url, postMsg: '' });
+    },
+    /** Textos de la hoja de confirmación según sea issue v4 (cifrado) o aprobar (v3). */
+    textosHoja: function (it, sheet) {
+      if (sheet && sheet.v3 === 'aprobar') {
+        var kit = it.modo === 'asist', real = !!this._model && !!this._model.portInfo[it.portalKey] && this._model.portInfo[it.portalKey].modo === 'real';
+        return { intro: kit ? 'Vas a pedir el kit de ' : 'Vas a aprobar ', paso1: 'Se abre GitHub con tu decisión ya escrita.',
+          extra: kit ? 'El kit con el CV te llega por Telegram; el clic final lo das tú en el portal.' : real ? 'Se envía de verdad, sin que veas el formulario antes.' : 'Se llenará en el portal y te llega la captura por Telegram.' };
+      }
+      return { intro: 'Vas a postular a ', paso1: 'Se abre GitHub con tu decisión ya escrita y cifrada.', extra: '' };
+    },
+    /** `/edito <ref>: …` por Telegram (como el v1): el texto libre nunca va en un issue público (D7). */
+    editoCmd: function (it) { return it && it.ref ? '/edito ' + it.ref + ': ' : ''; },
+    /** Issue v3 (descartar, cancelar, reintentar, postule) como el panel v1: solo ref y decisión. */
+    decidirV3: function (it, accion, motivo) {
+      var url = urlV3(it.ref, accion, motivo);
+      if (!url) { this.toast('Este aviso no trae ref: no se puede decidir desde la app.'); return false; }
+      if (!this.abrir(url)) return false;
+      if (accion === 'cancelar' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].indexOf(it.estadoReal) >= 0) this.quitarMarca(it);   // sigue por decidir: vuelve a «Formulario listo»
+      else this.setMarca(it, accion, motivo ? { m: motivo } : null);
+      return true;
+    },
+    lockVals: function () {
+      var S = this.state, plen = largoFrase(S.phrase), self = this;
+      var sinCifrar = !!S.data && !(S.data.cifrado && S.data.cifrado.datos);
+      var err = S.err || (S.missing ? 'No se pudieron cargar los datos del mapa. Revisa tu conexión y vuelve a abrir la página.' : '') || (sinCifrar ? 'Estos datos no vienen cifrados: la app v2 los necesita cifrados (esquema 4).' : '');
+      return { locked: !S.priv, phrase: S.phrase, onPhrase: function (e) { self.setState({ phrase: e.target.value, err: null }); }, onKey: function (e) { if (e.key === 'Enter') self.abrirFrase(); },
+        pwType: S.showPw ? 'text' : 'password', eyeIcon: S.showPw ? 'visibility_off' : 'visibility', toggleEye: function () { self.setState({ showPw: !S.showPw }); },
+        lenTxt: plen + (plen >= MIN_FRASE ? ' caracteres' : ' de 16 como mínimo'), lockBd: err ? '#E8798A' : 'rgba(255,255,255,.2)', hasErr: !!err, err: err, abrir: function () { self.abrirFrase(); },
+        abrirTxt: S.busy ? 'Abriendo…' : 'Abrir', olvidar: function () { self.olvidar(); self.toast('Olvidé la clave guardada en este teléfono.'); }, lockNow: function () { self.olvidar(); } };
+    }
+  };
+  /** Copia los métodos al componente y los ata a él. */
+  function mezclar(host) { Object.keys(METODOS).forEach(function (k) { var f = METODOS[k]; host[k] = typeof f === 'function' ? f.bind(host) : f; }); }
+  function estadoInicial() {
+    return { tab: 'bandeja', sel: null, edits: {}, save: {}, marcas: {}, open: {}, sheet: null, motivo: null, toast: null, recovered: {}, copied: {}, priv: null, data: null, missing: false,
+      phrase: '', err: null, busy: false, showPw: false, q: '', fil: 'todas', eFil: 'todas', eCamb: false, postUrl: null, postMsg: '', tick: 0 };
+  }
+  function leerMarcasYTab() {
+    var marcas = {}, tab = lsGet(LS.tab) || 'bandeja';
+    try { marcas = JSON.parse(lsGet(LS.marcas) || '{}') || {}; } catch (e) {}
+    if (['hoy', 'mapa', 'bandeja', 'estado', 'busqueda'].indexOf(tab) < 0) tab = 'bandeja';
+    return { marcas: marcas, tab: tab };
+  }
+
+  return { usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
+    abrir: abrir, largoFrase: largoFrase, claveGuardada: claveGuardada, guardarClave: guardarClave, olvidarClave: olvidarClave, cifrarBorrador: cifrarBorrador,
+    descifrarBorrador: descifrarBorrador, urlV3: urlV3, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, enPrueba: enPrueba, montoOk: montoOk,
+    fechaTxt: fechaTxt, fechaHora: fechaHora, hora: hora, diasEntre: diasEntre, refOk: refOk, urlOk: urlOk };
+});
