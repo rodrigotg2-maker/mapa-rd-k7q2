@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block" rel="stylesheet">
+<meta name="theme-color" content="#2C3E50">
+<style>
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#DCE2EA;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-tap-highlight-color:transparent}
+a{color:#2378B5;text-decoration:none}
+a:hover{text-decoration:underline}
+textarea,input,button{font-family:'Figtree',sans-serif}
+@keyframes amIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes amUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes amFade{from{opacity:0}to{opacity:1}}
+@keyframes amSk{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes amSpin{to{transform:rotate(360deg)}}
+</style>
+</helmet>
+<div style="height:{{ alto }};width:100%;display:flex;flex-direction:column;position:relative;overflow:hidden;background:#EEF2F6;font-family:'Figtree',sans-serif;color:#1B2430">
+
+<div style="flex:none;z-index:20;background:#2C3E50;color:#fff;padding:10px 12px 10px 14px;padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:11px">
+<sc-if value="{{ hdrBack }}"><button onClick="{{ back }}" aria-label="Volver" style="width:44px;height:44px;flex:none;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:'Material Symbols Rounded';font-size:24px;line-height:1">arrow_back</button>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span style="font-size:15.5px;font-weight:800;line-height:1.2">Revisar y postular</span><span style="font-size:12px;color:#AEBBCA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ hdrSub }}</span></div></sc-if>
+<sc-if value="{{ hdrMain }}" hint-placeholder-val="{{ true }}"><img src="assets/foto-cara.jpg" alt="" style="width:38px;height:38px;border-radius:50%;object-fit:cover;border:2px solid #D8BE8A;flex:none">
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1px"><span style="font-size:15.5px;font-weight:800;line-height:1.2">{{ hdrTit }}</span><span style="font-size:12px;color:#AEBBCA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ fechaTxt }}</span></div></sc-if>
+<button onClick="{{ lockNow }}" aria-label="Bloquear" style="width:44px;height:44px;flex:none;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#D8BE8A;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:'Material Symbols Rounded';font-size:22px;line-height:1">lock</button>
+</div>
+
+<sc-if value="{{ R.hasSteps }}"><div style="flex:none;background:#fff;border-bottom:1px solid #DCE2EA;padding:8px 12px 8px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
+<sc-for list="{{ R.steps }}" as="s"><button onClick="{{ s.go }}" style="border:0;background:transparent;padding:4px 0;display:flex;flex-direction:column;gap:6px;cursor:pointer;min-height:40px;justify-content:center"><span style="height:4px;border-radius:2px;background:{{ s.bar }};transition:background-color .25s"></span><span style="font-size:12px;font-weight:{{ s.w }};color:{{ s.fg }};text-align:left;display:flex;gap:4px;align-items:center">{{ s.t }}<sc-if value="{{ s.warn }}"><span style="width:7px;height:7px;border-radius:50%;background:#D9822B"></span></sc-if></span></button></sc-for>
+</div></sc-if>
+
+<div ref="{{ scRef }}" onScroll="{{ onScroll }}" style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none">
+<div style="padding:12px 12px 20px;display:flex;flex-direction:column;gap:12px">
+
+<sc-if value="{{ isHoy }}"><div style="display:flex;flex-direction:column;gap:12px;animation:amIn .3s ease backwards">
+<button onClick="{{ goBandeja }}" style="display:flex;gap:12px;align-items:center;min-height:60px;text-align:left;background:#2C3E50;color:#fff;border:0;border-radius:18px;padding:14px 16px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:26px;line-height:1;color:#D8BE8A">inbox</span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:800">{{ nRevTxt }}</span><span style="font-size:13px;color:#C9D4E0">Revisa el formulario y postula desde la bandeja</span></span><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#D8BE8A">chevron_right</span></button>
+<div style="background:#fff;border-radius:18px;padding:16px;display:flex;gap:10px;align-items:flex-start"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1.1;color:#8C6A2E">today</span><span style="font-size:14px;line-height:1.45;color:#3C4552">Hoy, las metas y «Qué hago hoy» siguen en el panel anterior. <a href="{{ legacyHref }}" style="font-weight:700">Abrir Hoy, Mapa y Metas</a></span></div>
+</div></sc-if>
+<sc-if value="{{ isMapa }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;gap:10px;align-items:flex-start;animation:amIn .3s ease backwards"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1.1;color:#8C6A2E">route</span><span style="font-size:14px;line-height:1.45;color:#3C4552">El mapa de las 7 etapas sigue en el panel anterior. <a href="{{ legacyHref }}" style="font-weight:700">Abrir Hoy, Mapa y Metas</a></span></div></sc-if>
+
+<sc-if value="{{ showList }}" hint-placeholder-val="{{ true }}">
+<div style="position:sticky;top:0;z-index:6;background:#EEF2F6;margin:-12px -12px 0;padding:10px 12px 8px;display:flex;flex-direction:column;gap:8px;box-shadow:{{ stickSh }};transition:box-shadow .2s">
+<sc-if value="{{ notScd }}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px"><span style="font-size:18px;font-weight:800">{{ nRevTxt }}</span><span style="font-size:12.5px;color:#5A6472;white-space:nowrap">{{ busqTxt }}</span></div></sc-if>
+<div style="display:flex;align-items:center;gap:8px;height:44px;background:#fff;border:1.5px solid #DCE2EA;border-radius:12px;padding:0 6px 0 12px"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:#8B95A3">search</span><input value="{{ q }}" onChange="{{ onQ }}" placeholder="Buscar cargo, empresa o portal" style="flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:15px;color:#1B2430"><sc-if value="{{ hasQ }}"><button onClick="{{ clearQ }}" aria-label="Borrar búsqueda" style="width:36px;height:36px;border:0;background:transparent;color:#8B95A3;font-family:'Material Symbols Rounded';font-size:20px;line-height:1;cursor:pointer">close</button></sc-if></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#fff;border-radius:12px;padding:4px"><sc-for list="{{ fils }}" as="f" hint-placeholder-count="3"><button onClick="{{ f.pick }}" style="min-height:38px;border:0;border-radius:9px;background:{{ f.bg }};color:{{ f.fg }};font-size:13.5px;font-weight:700;cursor:pointer">{{ f.t }}</button></sc-for></div>
+</div>
+<sc-if value="{{ sinRes }}"><div style="background:#fff;border-radius:16px;padding:14px 16px;font-size:14px;color:#3C4552">Nada coincide con «{{ q }}».</div></sc-if>
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="1">
+<div style="display:flex;flex-direction:column;gap:10px">
+<sc-if value="{{ g.hasTit }}"><div style="display:flex;gap:8px;align-items:center;padding:4px 4px 0"><span style="width:9px;height:9px;border-radius:50%;background:{{ g.col }}"></span><span style="font-size:11.5px;font-weight:800;letter-spacing:.12em;color:{{ g.col }}">{{ g.tit }}</span><span style="font-size:12px;font-weight:700;color:#5A6472">{{ g.n }}</span></div></sc-if>
+<sc-for list="{{ g.cards }}" as="c" hint-placeholder-count="4">
+<button onClick="{{ c.open }}" style="width:100%;text-align:left;background:#fff;border:0;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;cursor:pointer;color:#1B2430;transition:transform .12s" style-active="transform:scale(.985)">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start">
+<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:15.5px;font-weight:800;line-height:1.25;text-wrap:pretty">{{ c.cargo }}</span><span style="font-size:12.5px;color:#5A6472">{{ c.empresa }} · {{ c.portal }}</span></div>
+<div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px"><span style="font-size:18px;font-weight:800;line-height:1;color:#2C3E50;font-variant-numeric:tabular-nums">{{ c.pts }}</span><span style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:{{ c.mBg }};color:{{ c.mFg }};white-space:nowrap">{{ c.modoTxt }}</span></div>
+</div>
+<span style="font-size:12.5px;color:#3C4552;line-height:1.4;text-wrap:pretty">{{ c.raz }}</span>
+<span style="display:flex;gap:6px;align-items:center;align-self:flex-start;max-width:100%;box-sizing:border-box;background:{{ c.lBg }};color:{{ c.lFg }};border-radius:8px;padding:5px 9px;font-size:12.5px;font-weight:700;line-height:1.3"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1;flex:none">{{ c.lIcon }}</span><span>{{ c.lTxt }}<sc-if value="{{ c.hasAct }}"><span style="text-decoration:underline"> · {{ c.lAct }}</span></sc-if></span></span>
+</button>
+</sc-for>
+</div>
+</sc-for>
+</sc-if>
+
+<sc-if value="{{ showExtras }}">
+<sc-if value="{{ vacio }}"><div style="background:#fff;border-radius:16px;padding:16px;display:flex;gap:10px;align-items:flex-start"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1.1;color:#2E8B57">done_all</span><span style="font-size:14px;line-height:1.45;color:#3C4552">{{ vacioTxt }}</span></div></sc-if>
+<sc-if value="{{ hasAprob }}"><div style="background:#fff;border-radius:16px;overflow:hidden">
+<div style="padding:12px 14px 6px;font-size:11.5px;font-weight:800;letter-spacing:.12em;color:#1D4E73">APROBADAS, AÚN SIN ENVIAR</div>
+<sc-for list="{{ aprob }}" as="a"><div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:10px 14px;border-top:1px solid #EEF1F5">
+<div style="display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font-size:14px;font-weight:700;line-height:1.3">{{ a.cargo }}</span><span style="font-size:12px;color:#5A6472">{{ a.sub }}</span></div>
+<sc-if value="{{ a.canCancel }}"><button onClick="{{ a.cancel }}" style="min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid #DCE2EA;background:#fff;color:#3C4552;font-size:13px;font-weight:700;cursor:pointer">Cancelar</button></sc-if>
+<div style="grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center"><span style="display:inline-flex;gap:5px;align-items:center;font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:{{ a.pBg }};color:{{ a.pFg }}"><sc-if value="{{ a.spin }}"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1;display:inline-block;animation:amSpin 1.2s linear infinite">progress_activity</span></sc-if>{{ a.pTxt }}</span><span style="font-size:12px;color:#5A6472">{{ a.nota }}</span></div>
+</div></sc-for>
+</div></sc-if>
+<sc-if value="{{ hasHechas }}"><div style="background:#fff;border-radius:16px;overflow:hidden">
+<div style="padding:12px 14px 6px;font-size:11.5px;font-weight:800;letter-spacing:.12em;color:#1F5E3B">DECIDIDAS HOY</div>
+<sc-for list="{{ hechas }}" as="h"><div style="display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-top:1px solid #EEF1F5">
+<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span style="font-size:14px;font-weight:700;line-height:1.3">{{ h.cargo }}</span><span style="flex:none;font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:{{ h.pBg }};color:{{ h.pFg }}">{{ h.pTxt }}</span></div>
+<span style="font-size:12px;color:#5A6472">{{ h.nota }}</span>
+</div></sc-for>
+</div></sc-if>
+</sc-if>
+
+<sc-if value="{{ reviewing }}">
+<div style="display:flex;flex-direction:column;gap:12px;animation:amIn .25s ease backwards">
+<sc-if value="{{ R.recovered }}"><div style="display:flex;gap:10px;align-items:center;background:#E3EFF9;color:#1D4E73;border-radius:14px;padding:10px 12px"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">history</span><span style="flex:1;font-size:13.5px;font-weight:700;line-height:1.35">Recuperé tus cambios sin enviar</span><button onClick="{{ R.dropDraft }}" style="min-height:36px;padding:0 6px;border:0;background:transparent;color:#1D4E73;font-size:13px;font-weight:700;text-decoration:underline;cursor:pointer">Descartarlos</button></div></sc-if>
+<sc-if value="{{ R.cambio }}"><div style="display:flex;gap:10px;align-items:flex-start;background:#FBE1E5;color:#8E1F30;border-radius:14px;padding:12px"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1.1">sync_problem</span><span style="font-size:13.5px;font-weight:700;line-height:1.4">El portal cambió el formulario; revisa de nuevo. Las preguntas nuevas van marcadas.</span></div></sc-if>
+
+<sc-if value="{{ R.showHead }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:{{ R.mBg }};color:{{ R.mFg }}">{{ R.modoTxt }}</span><span style="font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:#2C3E50;color:#fff;font-variant-numeric:tabular-nums">Puntaje {{ R.pts }}</span></div>
+<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-.01em;text-wrap:balance">{{ R.cargo }}</span><span style="font-size:14px;color:#5A6472">{{ R.empresa }} · {{ R.portal }}</span></div>
+<button onClick="{{ R.verAviso }}" style="align-self:flex-start;display:flex;gap:6px;align-items:center;min-height:40px;padding:0;border:0;background:transparent;color:#2378B5;font-size:14px;font-weight:700;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">open_in_new</span>Ver aviso original</button>
+<sc-if value="{{ R.canEdito }}"><button onClick="{{ R.openEdito }}" style="align-self:flex-start;display:flex;gap:6px;align-items:center;min-height:36px;padding:0;border:0;background:transparent;color:#2378B5;font-size:14px;font-weight:700;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">edit</span>Pedir un cambio con /edito</button></sc-if>
+</div></sc-if>
+
+<sc-if value="{{ R.showCalza }}"><div style="background:#fff;border-radius:18px;overflow:hidden">
+<button onClick="{{ R.toggleCalza }}" style="width:100%;display:flex;align-items:center;gap:10px;min-height:54px;padding:0 16px;border:0;background:transparent;cursor:pointer;text-align:left;color:#1B2430"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:#8C6A2E">thumb_up</span><span style="flex:1;display:flex;flex-direction:column;gap:1px"><span style="font-size:15px;font-weight:800">Por qué calza</span><span style="font-size:12.5px;color:#5A6472">{{ R.calzaSub }}</span></span><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#8B95A3">{{ R.calzaIcon }}</span></button>
+<sc-if value="{{ R.calzaOpen }}"><div style="padding:0 16px 14px;display:flex;flex-direction:column;gap:7px;animation:amFade .2s ease backwards">
+<sc-for list="{{ R.razones }}" as="z"><div style="display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;font-size:13.5px;line-height:1.4"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1.1;color:#2E8B57">check_circle</span><span>{{ z }}</span></div></sc-for>
+<sc-for list="{{ R.brechas }}" as="z"><div style="display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px;font-size:13.5px;line-height:1.4;color:#5C4A26"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1.1;color:#C0680E">error</span><span>{{ z }}</span></div></sc-for>
+</div></sc-if>
+</div></sc-if>
+
+<sc-if value="{{ R.showPrep }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;gap:10px;align-items:center"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#5A6472;display:inline-block;animation:amSpin 1.6s linear infinite">progress_activity</span><span style="font-size:14px;font-weight:700;line-height:1.4;color:#3C4552">El agente está llenando el formulario; listo cerca de {{ R.listo }}</span></div>
+<div style="height:14px;width:40%;border-radius:7px;background:#E3E8EF;animation:amSk 1.4s ease-in-out infinite"></div>
+<div style="height:44px;border-radius:12px;background:#EEF1F5;animation:amSk 1.4s ease-in-out infinite"></div>
+<div style="height:14px;width:55%;border-radius:7px;background:#E3E8EF;animation:amSk 1.4s ease-in-out .2s infinite"></div>
+<div style="height:88px;border-radius:12px;background:#EEF1F5;animation:amSk 1.4s ease-in-out .2s infinite"></div>
+<div style="height:14px;width:35%;border-radius:7px;background:#E3E8EF;animation:amSk 1.4s ease-in-out .4s infinite"></div>
+<div style="height:44px;border-radius:12px;background:#EEF1F5;animation:amSk 1.4s ease-in-out .4s infinite"></div>
+</div></sc-if>
+
+<sc-if value="{{ R.showAviso }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;gap:12px;align-items:flex-start"><span style="width:40px;height:40px;flex:none;border-radius:12px;background:#EEF1F5;display:flex;align-items:center;justify-content:center;font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#5A6472">{{ R.avisoIcon }}</span><div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:800">{{ R.avisoTit }}</span><span style="font-size:13.5px;line-height:1.45;color:#3C4552;text-wrap:pretty">{{ R.avisoTxt }}</span></div></div></sc-if>
+
+<sc-if value="{{ R.showKitSteps }}">
+<div style="display:flex;gap:10px;align-items:flex-start;background:#F7F1E7;color:#5C4A26;border-radius:14px;padding:12px"><span style="font-family:'Material Symbols Rounded';font-size:21px;line-height:1.1;color:#8C6A2E">back_hand</span><span style="font-size:13.5px;font-weight:700;line-height:1.4">{{ R.kitBanner }}</span></div>
+<div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px"><span style="font-size:15px;font-weight:800">1 · Abre la oferta</span><button onClick="{{ R.abrirOferta }}" style="min-height:48px;border:0;border-radius:12px;background:#2C3E50;color:#fff;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">open_in_new</span>{{ R.abrirTxt }}</button></div>
+<sc-if value="{{ R.canKitTg }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px"><span style="font-size:15px;font-weight:800">¿Lo quieres en Telegram?</span><span style="font-size:13.5px;color:#3C4552;line-height:1.4">Pide el kit y te llega con el CV adjunto.</span><button onClick="{{ R.pedirKit }}" style="min-height:48px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">send</span>Pedir el kit por Telegram</button></div></sc-if>
+<div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px"><span style="font-size:15px;font-weight:800">2 · Adjunta este CV</span><div style="display:flex;gap:10px;align-items:center;background:#F6F8FB;border-radius:12px;padding:10px 12px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#B3263A">picture_as_pdf</span><div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis">{{ R.cv }}</span><span style="font-size:12px;color:#5A6472">El archivo te llega por Telegram</span></div></div></div>
+</sc-if>
+
+<sc-if value="{{ R.showMsgFull }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:15px;font-weight:800">{{ R.msgTit }}</span><sc-if value="{{ R.M.changed }}"><span style="display:inline-flex;gap:4px;align-items:center;font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:#2C3E50;color:#fff"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">edit</span>Cambiado por ti</span></sc-if></div>
+<textarea value="{{ R.M.val }}" onChange="{{ R.M.onText }}" style="min-height:{{ R.msgH }};resize:vertical;box-sizing:border-box;width:100%;border:1.5px solid {{ R.M.bd }};border-radius:12px;padding:12px;font-size:15px;line-height:1.5;color:#1B2430;outline:0;background:#fff"></textarea>
+<sc-if value="{{ R.M.hasErr }}"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;font-weight:700;line-height:1.4;color:#B3263A"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1.1">block</span>{{ R.M.err }}</div></sc-if>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:12px;color:{{ R.M.cntFg }};font-variant-numeric:tabular-nums">{{ R.M.cnt }}</span><div style="display:flex;gap:8px;align-items:center">
+<sc-if value="{{ R.M.changed }}"><button onClick="{{ R.M.reset }}" style="min-height:40px;padding:0 4px;border:0;background:transparent;color:#2378B5;font-size:13px;font-weight:700;cursor:pointer;display:flex;gap:4px;align-items:center"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1">undo</span>Volver al sugerido</button></sc-if>
+<sc-if value="{{ R.kit }}"><button onClick="{{ R.M.copy }}" style="min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid #DCE2EA;background:#fff;color:#2C3E50;font-size:13px;font-weight:700;display:flex;gap:6px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1">{{ R.M.copyIcon }}</span>{{ R.M.copyTxt }}</button></sc-if>
+</div></div>
+</div></sc-if>
+
+<sc-if value="{{ R.showForm }}"><div style="background:#fff;border-radius:18px;overflow:hidden">
+<div style="padding:14px 16px 10px;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:800">{{ R.formTit }}</span><span style="font-size:12.5px;color:#5A6472">{{ R.formSub }}</span></div>
+<sc-for list="{{ R.rowGroups }}" as="g">
+<sc-if value="{{ g.hasTit }}"><button onClick="{{ g.toggle }}" style="width:100%;display:flex;align-items:center;gap:8px;min-height:46px;padding:0 16px;border:0;border-top:1px solid #EEF1F5;background:#F6F8FB;cursor:pointer;text-align:left;color:#1B2430"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1;color:{{ g.col }}">{{ g.icon }}</span><span style="flex:1;font-size:13px;font-weight:800">{{ g.tit }}</span><span style="font-size:12.5px;font-weight:700;color:#5A6472">{{ g.n }}</span><sc-if value="{{ g.canToggle }}"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:#8B95A3">{{ g.chev }}</span></sc-if></button></sc-if>
+<sc-if value="{{ g.open }}"><sc-for list="{{ g.rows }}" as="r">
+<div style="padding:14px 16px;border-top:1px solid #EEF1F5;background:{{ r.bg }};display:flex;flex-direction:column;gap:9px">
+<span style="font-size:14.5px;font-weight:700;line-height:1.4;text-wrap:pretty">{{ r.q }}</span>
+<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+<span style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:800;padding:4px 8px;border-radius:999px;background:{{ r.oBg }};color:{{ r.oFg }}"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">{{ r.oIcon }}</span>{{ r.oTxt }}</span>
+<sc-if value="{{ r.nueva }}"><span style="font-size:11.5px;font-weight:800;padding:4px 8px;border-radius:999px;background:#2378B5;color:#fff">Nueva</span></sc-if>
+<sc-if value="{{ r.changed }}"><span style="display:inline-flex;gap:4px;align-items:center;font-size:11.5px;font-weight:800;padding:4px 8px;border-radius:999px;background:#2C3E50;color:#fff"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">edit</span>Cambiado por ti</span></sc-if>
+<sc-if value="{{ r.req }}"><span style="font-size:12px;font-weight:600;color:#5A6472">Obligatoria</span></sc-if>
+<sc-if value="{{ r.hasWhy }}"><button onClick="{{ r.toggleWhy }}" style="min-height:32px;padding:0 4px;border:0;background:transparent;color:#8C6A2E;font-size:12.5px;font-weight:800;text-decoration:underline;cursor:pointer">¿Por qué?</button></sc-if>
+</div>
+<sc-if value="{{ r.whyOpen }}"><div style="display:flex;gap:6px;align-items:flex-start;background:#F7F1E7;border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.4;color:#5C4A26;animation:amFade .2s ease backwards"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1.15;color:#8C6A2E">auto_awesome</span>{{ r.why }}</div></sc-if>
+<sc-if value="{{ r.hasNota }}"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;line-height:1.4;color:{{ r.notaFg }}"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1.15">smart_toy</span>{{ r.nota }}</div></sc-if>
+<sc-if value="{{ r.isText }}"><input value="{{ r.val }}" onChange="{{ r.onText }}" placeholder="{{ r.ph }}" style="height:48px;box-sizing:border-box;width:100%;border:1.5px solid {{ r.bd }};border-radius:12px;padding:0 12px;font-size:16px;color:#1B2430;outline:0;background:#fff"></sc-if>
+<sc-if value="{{ r.isArea }}"><textarea value="{{ r.val }}" onChange="{{ r.onText }}" style="min-height:130px;resize:vertical;box-sizing:border-box;width:100%;border:1.5px solid {{ r.bd }};border-radius:12px;padding:12px;font-size:15px;line-height:1.5;color:#1B2430;outline:0;background:#fff"></textarea></sc-if>
+<sc-if value="{{ r.isOpts }}"><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ r.opts }}" as="o"><button onClick="{{ o.pick }}" style="min-height:44px;padding:0 14px;border-radius:11px;border:1.5px solid {{ o.bd }};background:{{ o.bg }};color:{{ o.fg }};font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer;transition-property:background-color,color,border-color;transition-duration:.15s"><sc-if value="{{ o.multi }}"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">{{ o.icon }}</span></sc-if>{{ o.t }}</button></sc-for></div></sc-if>
+<sc-if value="{{ r.isFile }}"><div style="display:flex;gap:10px;align-items:center;background:#F6F8FB;border-radius:12px;padding:10px 12px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#B3263A">picture_as_pdf</span><div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis">{{ r.val }}</span><span style="font-size:12px;color:#5A6472">No se cambia aquí: el archivo te llega por Telegram</span></div></div></sc-if>
+<sc-if value="{{ r.isLocked }}"><div style="display:flex;gap:10px;align-items:center;background:#F6F8FB;border-radius:12px;padding:12px;font-size:13.5px;color:#5A6472"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">lock</span>{{ r.val }}</div></sc-if>
+<sc-if value="{{ r.isSens }}"><div style="display:flex;gap:10px;align-items:center;background:#FBE1E5;border-radius:12px;padding:12px;font-size:13.5px;font-weight:700;color:#8E1F30"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">lock</span>Lo escribes tú en el portal</div></sc-if>
+<sc-if value="{{ r.hasErr }}"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;font-weight:700;line-height:1.4;color:#B3263A"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1.1">block</span>{{ r.err }}</div></sc-if>
+<sc-if value="{{ r.hasFoot }}"><div style="display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between">
+<button onClick="{{ r.toggleSave }}" style="display:flex;align-items:center;gap:7px;min-height:40px;background:transparent;border:0;padding:0;color:#3C4552;font-size:13px;font-weight:600;cursor:pointer"><span style="width:20px;height:20px;box-sizing:border-box;border-radius:6px;border:2px solid {{ r.svBd }};background:{{ r.svBg }};display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Material Symbols Rounded';font-size:15px;line-height:1">{{ r.svIcon }}</span>Guardar para próximas</button>
+<div style="display:flex;gap:10px;align-items:center;margin-left:auto">
+<sc-if value="{{ r.hasCnt }}"><span style="font-size:12px;color:{{ r.cntFg }};font-variant-numeric:tabular-nums">{{ r.cnt }}</span></sc-if>
+<sc-if value="{{ r.changed }}"><button onClick="{{ r.reset }}" style="min-height:40px;padding:0 2px;border:0;background:transparent;color:#2378B5;font-size:13px;font-weight:700;cursor:pointer;display:flex;gap:4px;align-items:center"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1">undo</span>{{ r.resetTxt }}</button></sc-if>
+<sc-if value="{{ r.kitCopy }}"><button onClick="{{ r.copy }}" style="min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid #DCE2EA;background:#fff;color:#2C3E50;font-size:13px;font-weight:700;display:flex;gap:6px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1">{{ r.copyIcon }}</span>{{ r.copyTxt }}</button></sc-if>
+</div>
+</div></sc-if>
+</div>
+</sc-for></sc-if>
+</sc-for>
+</div></sc-if>
+
+<sc-if value="{{ R.showSummary }}"><div style="background:#fff;border-radius:18px;overflow:hidden">
+<div style="padding:16px 16px 8px;display:flex;flex-direction:column;gap:3px"><span style="font-size:17px;font-weight:800">Así sale tu postulación</span><span style="font-size:13px;color:#5A6472">{{ R.cargo }} · {{ R.portal }}</span></div>
+<sc-for list="{{ R.sum }}" as="s"><div style="display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:52px;padding:6px 16px;border-top:1px solid #EEF1F5"><span style="width:28px;height:28px;border-radius:8px;background:{{ s.bg }};color:{{ s.fg }};display:flex;align-items:center;justify-content:center;font-family:'Material Symbols Rounded';font-size:17px;line-height:1">{{ s.icon }}</span><span style="font-size:14px;font-weight:600;line-height:1.35;color:{{ s.tFg }}">{{ s.t }}</span><sc-if value="{{ s.hasGo }}"><button onClick="{{ s.go }}" style="min-height:40px;padding:0 10px;border:0;background:transparent;color:#2378B5;font-size:13px;font-weight:700;cursor:pointer">{{ s.goTxt }}</button></sc-if></div></sc-for>
+</div></sc-if>
+
+</div>
+</sc-if>
+
+<sc-if value="{{ isEstado }}"><div style="display:flex;flex-direction:column;gap:12px;animation:amIn .3s ease backwards">
+<div style="background:#2C3E50;color:#fff;border-radius:18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 6px">
+<sc-for list="{{ eNums }}" as="k" hint-placeholder-count="3"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center"><span style="font-size:26px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums">{{ k.n }}</span><span style="font-size:12px;color:#AEBBCA;line-height:1.25">{{ k.l }}</span></div></sc-for>
+</div>
+<div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px;padding:0 12px">
+<sc-for list="{{ eChips }}" as="g" hint-placeholder-count="6"><button onClick="{{ g.pick }}" style="flex:none;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid {{ g.bd }};background:{{ g.bg }};color:{{ g.fg }};font-size:13px;font-weight:700;display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap"><sc-if value="{{ g.dot }}"><span style="width:9px;height:9px;border-radius:50%;background:{{ g.dotC }}"></span></sc-if>{{ g.t }}<span style="font-variant-numeric:tabular-nums;opacity:.75">{{ g.n }}</span></button></sc-for>
+<button onClick="{{ toggleCamb }}" style="flex:none;min-height:40px;padding:0 12px;border-radius:999px;border:1.5px solid {{ camb.bd }};background:{{ camb.bg }};color:{{ camb.fg }};font-size:13px;font-weight:700;display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">edit</span>Con cambios tuyos</button>
+</div>
+<div style="background:#fff;border-radius:16px;overflow:hidden">
+<sc-if value="{{ eVacio }}"><div style="padding:16px;font-size:14px;color:#3C4552">Ninguna postulación con este filtro.</div></sc-if>
+<sc-for list="{{ eRows }}" as="p" hint-placeholder-count="6"><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-top:1px solid #EEF1F5">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:14.5px;font-weight:700;line-height:1.3">{{ p.cargo }}</span><span style="font-size:12px;color:#5A6472">{{ p.sub }}</span></div><span style="flex:none;font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:{{ p.pBg }};color:{{ p.pFg }};white-space:nowrap">{{ p.pTxt }}</span></div>
+<sc-if value="{{ p.hasNota }}"><span style="font-size:12.5px;line-height:1.4;color:#8E1F30">{{ p.nota }}</span></sc-if>
+<div style="display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center">
+<button onClick="{{ p.ver }}" style="min-height:36px;padding:0;border:0;background:transparent;color:#2378B5;font-size:13px;font-weight:700;display:flex;gap:4px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">open_in_new</span>{{ p.verTxt }}</button>
+<sc-if value="{{ p.canRetry }}"><button onClick="{{ p.retry }}" style="min-height:36px;padding:0 10px;border-radius:9px;border:1.5px solid #B3263A;background:#fff;color:#B3263A;font-size:13px;font-weight:700;display:flex;gap:4px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">refresh</span>Reintentar</button></sc-if>
+<sc-if value="{{ p.canPostule }}"><button onClick="{{ p.postule }}" style="min-height:36px;padding:0 10px;border-radius:9px;border:1.5px solid #2C3E50;background:#fff;color:#2C3E50;font-size:13px;font-weight:700;display:flex;gap:4px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">check</span>Postulé</button></sc-if>
+<sc-if value="{{ p.canCancelE }}"><button onClick="{{ p.cancelE }}" style="min-height:36px;padding:0 10px;border-radius:9px;border:1.5px solid #DCE2EA;background:#fff;color:#3C4552;font-size:13px;font-weight:700;cursor:pointer">Cancelar</button></sc-if>
+<sc-if value="{{ p.c }}"><span style="display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:600;color:#5A6472"><span style="font-family:'Material Symbols Rounded';font-size:15px;line-height:1">edit</span>Con cambios tuyos</span></sc-if>
+</div>
+</div></sc-for>
+</div>
+</div></sc-if>
+
+<sc-if value="{{ isBusqueda }}"><div style="display:flex;flex-direction:column;gap:12px;animation:amIn .3s ease backwards">
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 4px"><span style="font-size:18px;font-weight:800">{{ nPortTxt }}</span><span style="font-size:12.5px;color:#5A6472">{{ actTxt }}</span></div>
+<div style="background:#fff;border-radius:16px;overflow:hidden">
+<sc-for list="{{ portales }}" as="b" hint-placeholder-count="9"><div style="display:flex;flex-direction:column;gap:7px;padding:12px 14px;border-top:1px solid #EEF1F5">
+<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span style="font-size:14.5px;font-weight:800">{{ b.n }}</span><span style="display:inline-flex;gap:5px;align-items:center;font-size:12px;font-weight:700;color:{{ b.eFg }}"><span style="width:8px;height:8px;border-radius:50%;background:{{ b.eFg }}"></span>{{ b.e }}</span></div>
+<div style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12.5px;color:#5A6472"><span style="font-size:11.5px;font-weight:800;padding:3px 8px;border-radius:999px;background:{{ b.mBg }};color:{{ b.mFg }}">{{ b.m }}</span><span>{{ b.hTxt }}</span><sc-if value="{{ b.hasNum }}"><span><strong style="color:#1B2430;font-variant-numeric:tabular-nums">{{ b.l }}</strong> leídos</span><span><strong style="color:#1B2430;font-variant-numeric:tabular-nums">{{ b.nu }}</strong> nuevos</span></sc-if></div>
+<sc-if value="{{ b.hasNota }}"><span style="font-size:12.5px;color:#8E1F30">{{ b.nota }}</span></sc-if>
+</div></sc-for>
+</div>
+</div></sc-if>
+
+</div>
+</div>
+
+<sc-if value="{{ reviewing }}"><div style="flex:none;z-index:15;background:rgba(255,255,255,.98);border-top:1px solid #DCE2EA;padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;box-shadow:0 -6px 18px rgba(20,30,50,.06)">
+<sc-if value="{{ R.hasNotes }}"><div style="display:flex;flex-direction:column;gap:4px"><sc-for list="{{ R.notes }}" as="n"><div style="display:flex;gap:6px;align-items:flex-start;font-size:12.5px;font-weight:700;line-height:1.35;color:{{ n.fg }}"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1.1;flex:none">{{ n.icon }}</span>{{ n.t }}</div></sc-for></div></sc-if>
+<sc-if value="{{ R.hasCnt }}"><div style="display:flex;justify-content:flex-end;font-size:12px;font-weight:600;color:{{ R.cntFg }};font-variant-numeric:tabular-nums">{{ R.cntTxt }}</div></sc-if>
+<div style="display:grid;grid-template-columns:{{ R.cols }};gap:8px">
+<button onClick="{{ R.sec.act }}" style="min-height:52px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">{{ R.sec.t }}</button>
+<sc-if value="{{ R.hasMain }}"><button onClick="{{ R.main.act }}" disabled="{{ R.main.off }}" style="min-height:52px;border:1.5px solid {{ R.main.bd }};border-radius:14px;background:{{ R.main.bg }};color:{{ R.main.fg }};font-size:15.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:{{ R.main.cur }};transition-property:transform,background-color;transition-duration:.12s,.2s" style-active="transform:scale(.98)"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">{{ R.main.icon }}</span>{{ R.main.t }}</button></sc-if>
+</div>
+</div></sc-if>
+
+<sc-if value="{{ showTabs }}" hint-placeholder-val="{{ true }}"><div style="flex:none;z-index:30;background:rgba(255,255,255,.98);border-top:1px solid #DCE2EA;padding-bottom:env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(5,minmax(0,1fr))">
+<sc-for list="{{ tabs }}" as="tb" hint-placeholder-count="5"><button onClick="{{ tb.pick }}" style="min-height:60px;border:0;background:transparent;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;color:{{ tb.fg }};transition:transform .15s" style-active="transform:scale(.94)">
+<span style="position:relative;width:52px;height:30px;border-radius:999px;background:{{ tb.pill }};display:flex;align-items:center;justify-content:center;font-family:'Material Symbols Rounded';font-size:23px;line-height:1;transition:background-color .2s">{{ tb.icon }}<sc-if value="{{ tb.badge }}"><span style="position:absolute;top:-3px;right:4px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:{{ tb.bBg }};color:#fff;font-family:'Figtree',sans-serif;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff">{{ tb.n }}</span></sc-if></span>
+<span style="font-size:11.5px;font-weight:{{ tb.weight }};line-height:1">{{ tb.label }}</span>
+</button></sc-for>
+</div></sc-if>
+
+<sc-if value="{{ hasToast }}"><div style="position:absolute;left:12px;right:12px;top:calc(70px + env(safe-area-inset-top));z-index:60;background:#1B2430;color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:amIn .25s ease backwards"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:#D8BE8A">info</span><span style="flex:1;font-size:13.5px;line-height:1.4">{{ toastTxt }}</span><sc-if value="{{ toastHasAct }}"><button onClick="{{ toastAct }}" style="min-height:36px;padding:0 10px;border:0;border-radius:9px;background:rgba(255,255,255,.12);color:#D8BE8A;font-size:13px;font-weight:800;cursor:pointer">{{ toastActTxt }}</button></sc-if></div></sc-if>
+
+<sc-if value="{{ sheetOn }}"><div onClick="{{ closeSheet }}" style="position:absolute;inset:0;z-index:50;background:rgba(15,23,32,.5);display:flex;align-items:flex-end;animation:amFade .2s ease backwards">
+<div onClick="{{ stop }}" style="width:100%;background:#fff;border-radius:22px 22px 0 0;padding:12px 18px;padding-bottom:max(20px,env(safe-area-inset-bottom));box-sizing:border-box;display:flex;flex-direction:column;gap:14px;animation:amUp .28s cubic-bezier(.2,.9,.3,1) backwards">
+<span style="align-self:center;width:40px;height:5px;border-radius:3px;background:#DCE2EA"></span>
+<sc-if value="{{ shPost }}">
+<span style="font-size:19px;font-weight:800;line-height:1.25">Antes de abrir GitHub</span>
+<span style="font-size:15px;line-height:1.5;color:#1B2430;text-wrap:pretty">{{ sh.intro }}<strong>{{ sh.cargo }}</strong> en <strong>{{ sh.portal }}</strong> {{ sh.cambios }}. En la pestaña que se abre, toca Submit.</span>
+<sc-if value="{{ sh.hasExtra }}"><span style="font-size:14px;line-height:1.45;color:#3C4552;text-wrap:pretty">{{ sh.extra }}</span></sc-if>
+<div style="display:flex;flex-direction:column;gap:8px;background:#F6F8FB;border-radius:12px;padding:12px">
+<div style="display:flex;gap:10px;align-items:center;font-size:13.5px;line-height:1.4"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#2C3E50;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center">1</span>{{ sh.paso1 }}</div>
+<div style="display:flex;gap:10px;align-items:center;font-size:13.5px;line-height:1.4"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#2C3E50;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center">2</span>Tocas Submit allá y vuelves. La tarjeta dirá «Enviando tu decisión…».</div>
+</div>
+<sc-for list="{{ sh.notes }}" as="n"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;line-height:1.4;color:#5A6472"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1.15">{{ n.icon }}</span>{{ n.t }}</div></sc-for>
+<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button onClick="{{ closeSheet }}" style="min-height:52px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Volver</button><button onClick="{{ doPost }}" disabled="{{ postOff }}" style="min-height:52px;border:0;border-radius:14px;background:#2C3E50;color:#fff;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;opacity:{{ postOp }}"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">open_in_new</span>Abrir GitHub</button></div>
+</sc-if>
+<sc-if value="{{ shDesc }}">
+<span style="font-size:19px;font-weight:800;line-height:1.25">¿Por qué la descartas?</span>
+<span style="font-size:14px;color:#5A6472;line-height:1.4">El agente lo usa para afinar las próximas búsquedas.</span>
+<div style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{ motivos }}" as="m" hint-placeholder-count="5"><button onClick="{{ m.pick }}" style="min-height:46px;padding:0 16px;border-radius:12px;border:1.5px solid {{ m.bd }};background:{{ m.bg }};color:{{ m.fg }};font-size:14.5px;font-weight:700;cursor:pointer">{{ m.t }}</button></sc-for></div>
+<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button onClick="{{ closeSheet }}" style="min-height:52px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Volver</button><button onClick="{{ doDesc }}" disabled="{{ descOff }}" style="min-height:52px;border:0;border-radius:14px;background:{{ descBg }};color:{{ descFg }};font-size:15px;font-weight:800;cursor:pointer">Descartar</button></div>
+</sc-if>
+<sc-if value="{{ shEdit }}">
+<span style="font-size:19px;font-weight:800;line-height:1.25">Pedir un cambio al mensaje</span>
+<span style="font-size:14px;color:#5A6472;line-height:1.4">El texto libre no viaja por GitHub (el repo es público). Escríbele este comando al bot de Telegram y cambia lo que necesites.</span>
+<div style="background:#F6F8FB;border-radius:12px;padding:12px;font-size:13.5px;line-height:1.4;word-break:break-all;font-family:ui-monospace,Consolas,monospace">{{ edCmd }}</div>
+<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button onClick="{{ closeSheet }}" style="min-height:52px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Cerrar</button><button onClick="{{ edCopy }}" style="min-height:52px;border:0;border-radius:14px;background:#2C3E50;color:#fff;font-size:15px;font-weight:800;cursor:pointer">{{ edLbl }}</button></div>
+</sc-if>
+</div>
+</div></sc-if>
+
+<sc-if value="{{ locked }}"><div style="position:absolute;inset:0;z-index:90;background:#2C3E50;color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box">
+<div style="width:100%;max-width:380px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center">
+<img src="assets/foto-cara.jpg" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;border:3px solid #D8BE8A">
+<div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:21px;font-weight:800">Mis postulaciones</span><span style="font-size:14px;color:#AEBBCA;line-height:1.4">Escribe tu frase para abrir los datos.</span></div>
+<div style="width:100%;display:flex;align-items:center;gap:4px;height:52px;box-sizing:border-box;background:rgba(255,255,255,.08);border:1.5px solid {{ lockBd }};border-radius:14px;padding:0 4px 0 14px"><input type="{{ pwType }}" value="{{ phrase }}" onChange="{{ onPhrase }}" onKeyDown="{{ onKey }}" placeholder="Tu frase (16 caracteres o más)" style="flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;font-size:16px"><button onClick="{{ toggleEye }}" aria-label="Mostrar frase" style="width:44px;height:44px;border:0;background:transparent;color:#AEBBCA;font-family:'Material Symbols Rounded';font-size:22px;line-height:1;cursor:pointer">{{ eyeIcon }}</button></div>
+<span style="align-self:flex-end;font-size:12px;color:#AEBBCA;margin-top:-10px;font-variant-numeric:tabular-nums">{{ lenTxt }}</span>
+<sc-if value="{{ hasErr }}"><div style="width:100%;box-sizing:border-box;display:flex;gap:8px;align-items:flex-start;background:#B3263A;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.4;font-weight:600;text-align:left"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1.1">error</span>{{ err }}</div></sc-if>
+<button onClick="{{ abrir }}" style="width:100%;min-height:52px;border:0;border-radius:14px;background:#D8BE8A;color:#2C3E50;font-size:16px;font-weight:800;cursor:pointer">{{ abrirTxt }}</button>
+<button onClick="{{ olvidar }}" style="min-height:44px;border:0;background:transparent;color:#AEBBCA;font-size:13.5px;font-weight:700;text-decoration:underline;cursor:pointer">Olvidar clave</button>
+</div>
+</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;alto&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;100dvh&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Vista&quot;}}">
+class Component extends DCLogic {
+  state = AppV2.estadoInicial();
+  _mx = AppV2.mezclar(this);
+  scRef = React.createRef();
+  componentDidMount() {
+    const ini = AppV2.leerMarcasYTab();
+    this.setState({ marcas: ini.marcas, tab: ini.tab }, () => this.cargar());
+    this._iv = setInterval(() => this.setState(s => ({ tick: s.tick + 1 })), 30000);
+  }
+  componentWillUnmount() { clearInterval(this._iv); clearTimeout(this._tt); clearTimeout(this._tb); }
+  top() { const s = this.scRef.current; if (s) s.scrollTop = 0; }
+  renderVals() {
+    const S = this.state, IT = this.items(), EDIT = this.EDIT, ST = this.ST(), set = o => this.setState(o);
+    const M = this._model || { portales: [], pausas: [], hoy: '', actualizado: '' };
+    const fuera = this.fuera();
+    const MODO = { auto: ['Automática', '#E3E9F0', '#2C3E50'], asist: ['Asistida', '#F7F1E7', '#6E521F'], aviso: ['Solo aviso', '#EEF1F5', '#5A6472'] };
+    const all = IT.map(it => ({ it, ...this.stOf(it) }));
+    const REV = ['preparado', 'preparando', 'solo_aviso', 'en_revision_portal', 'no_aplicada', 'kit_enviado'];
+    const q = S.q.trim().toLowerCase();
+    const revAll = all.filter(x => x.it.rev !== false && REV.includes(x.st)).sort((a, b) => (b.it.pts || 0) - (a.it.pts || 0));
+    const rev = revAll.filter(x => (S.fil === 'todas' || x.it.modo === S.fil) && (!q || (x.it.cargo + ' ' + x.it.empresa + ' ' + x.it.portal + ' ' + x.it.razones.join(' ')).toLowerCase().includes(q)));
+    const selId = S.sel && revAll.some(x => x.it.id === S.sel) ? S.sel : null;
+    const isB_ = S.tab === 'bandeja', reviewing = isB_ && !!selId;
+    const openItem = id => { this.setState({ sel: id }); setTimeout(() => this.top(), 0); };
+    const setTab = k => { this.setState({ tab: k, sel: null }); this.persist('tab', k); setTimeout(() => this.top(), 0); };
+    const askDesc = id => set({ sheet: { k: 'desc', id }, motivo: null });
+
+    const cardOf = x => {
+      const it = x.it, Ln = this.lineOf(it, x.st, x.perdido), Mo = MODO[it.modo] || MODO.auto;
+      return { cargo: it.cargo, empresa: it.empresa, portal: it.portal, pts: it.pts == null ? '–' : it.pts, modoTxt: Mo[0], mBg: Mo[1], mFg: Mo[2], raz: it.razones.slice(0, 3).join(' · '),
+        lIcon: Ln.icon, lTxt: Ln.t, lFg: Ln.fg, lBg: Ln.bg, lAct: Ln.act, hasAct: !!Ln.act, open: () => openItem(it.id) };
+    };
+    const groups = rev.length ? [{ hasTit: false, cards: rev.map(cardOf) }] : [];
+
+    const AP = ['decision_enviada', 'en_cola', 'enviando'];
+    const aprob = all.filter(x => AP.includes(x.st)).map(x => {
+      const it = x.it, p = ST[x.st];
+      const reint = x.d.a === 'reintentar';
+      return { cargo: it.cargo, sub: it.empresa + ' · ' + it.portal, pTxt: p.t, pBg: p.bg, pFg: p.fg, spin: x.st !== 'en_cola', canCancel: x.st !== 'enviando' && !it.sinRef && !reint,
+        nota: x.d.recarga ? 'Recarga para ver el resultado' : x.st === 'decision_enviada' ? (reint ? 'Reintento enviado: toca Submit en GitHub' : 'Puede tardar hasta 5 min') : x.st === 'enviando' ? 'El agente está enviando el formulario' : fuera ? 'Sale a las ' + (M.franja ? M.franja[0] : '09:00') : 'Sale en la próxima vuelta del agente',
+        cancel: () => { if (this.decidirV3(it, 'cancelar')) this.toast('Cancelación enviada: toca Submit en GitHub.'); } };
+    });
+    const hechas = all.filter(x => (x.st === 'enviada' || x.st === 'seco_ok') && (x.d.t || x.it.fecha === M.hoy)).map(x => {
+      const p = ST[x.st];
+      return { cargo: x.it.cargo, pTxt: p.t, pBg: p.bg, pFg: p.fg, nota: x.d.mano ? 'Marcada por ti a las ' + x.d.hora + ' · falta confirmar' : (x.st === 'enviada' ? 'Enviada hoy' : 'Probada hoy') + ' · la captura te llega por Telegram' };
+    });
+
+    // revisar
+    let R = {};
+    if (selId) {
+      const x = all.find(y => y.it.id === selId), it = x.it, st = x.st, Mo = MODO[it.modo] || MODO.auto;
+      const kit = it.modo === 'asist' || st === 'kit_enviado', prep = st === 'preparando', aviso = st === 'solo_aviso' || st === 'en_revision_portal', full = !prep && !aviso;
+      const E = S.edits[it.id] || {};
+      const msgVal = this.msgOf(it), msgChanged = msgVal !== it.msg;
+      const msgErr = full ? this.errMsg(msgVal) : null;
+      const mk = it.id + ':msg';
+      const ORIG = { perfil: ['person', 'Tu perfil', '#E3EFF9', '#1D4E73'], guardada: ['bookmark', 'Guardada', '#EEF1F5', '#3C4552'], sugerida: ['auto_awesome', 'Sugerida por el agente', '#F7F1E7', '#6E521F'], falta: ['edit_note', 'Falta tu respuesta', '#FBE3C8', '#8A4B0B'], tuya: ['person_edit', 'Tu respuesta', '#E3E9F0', '#2C3E50'], portal: ['lock', 'Lo pone el portal desde tu perfil', '#EEF1F5', '#5A6472'], sens: ['lock', 'Dato tuyo', '#FBE1E5', '#8E1F30'], cv: ['description', 'CV elegido', '#EEF1F5', '#3C4552'] };
+      const form = (it.form || []).filter(qq => !kit || (qq.t !== 'file' && qq.t !== 'locked'));
+      const rows = form.map(qq => {
+        const v = this.val(it, qq), ed = EDIT.includes(qq.t), empty = this.empty(v);
+        const changed = ed && String(v) !== String(qq.v), missing = qq.req && ed && empty;
+        const isTxt = qq.t === 'text' || qq.t === 'area';
+        const err = isTxt && !kit ? this.errFila(qq, v) : null;
+        const O = ORIG[qq.o === 'falta' && !empty ? 'tuya' : qq.o] || ORIG.guardada;
+        const key = it.id + ':' + qq.id, whyOpen = !!S.open['why:' + key], sv = !!((S.save[it.id] || {})[qq.id]);
+        const len = String(v).length;
+        const disp = v;
+        return { qid: qq.id, o: qq.o, nuevaRaw: false, sensRaw: qq.t === 'sens',
+          q: qq.q, req: qq.req && qq.t !== 'file' && qq.t !== 'locked', nueva: false, changed, missing, oIcon: O[0], oTxt: O[1], oBg: O[2], oFg: O[3],
+          hasWhy: !!qq.why && qq.o === 'sugerida', why: qq.why || '', whyOpen, toggleWhy: () => set({ open: { ...this.state.open, ['why:' + key]: !whyOpen } }),
+          hasNota: !!qq.nota && (qq.t === 'sens' || empty), nota: qq.nota || '', notaFg: qq.t === 'sens' ? '#5A6472' : '#8A4B0B',
+          isText: qq.t === 'text', isArea: qq.t === 'area', isOpts: qq.t === 'opts', isFile: qq.t === 'file', isLocked: qq.t === 'locked', isSens: qq.t === 'sens',
+          val: disp, ph: qq.ph || '', onText: e => this.setAns(it, qq, e.target.value),
+          bd: err ? '#B3263A' : missing ? '#D9822B' : '#DCE2EA', bg: missing ? '#FFF8F0' : '#fff', err: err || '', hasErr: !!err,
+          opts: (qq.opts || []).map(o => { const on = v === o;
+            return { t: o, multi: false, icon: on ? 'check_box' : 'check_box_outline_blank', icon2: on ? 'radio_button_checked' : 'radio_button_unchecked', bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : (missing ? '#D9822B' : '#DCE2EA'),
+              pick: () => this.setAns(it, qq, o) }; }),
+          canSave: ed && !kit, svBd: sv ? '#2C3E50' : '#B9C3CF', svBg: sv ? '#2C3E50' : '#fff', svIcon: sv ? 'check' : '',
+          toggleSave: () => { const sa = { ...this.state.save, [it.id]: { ...(this.state.save[it.id] || {}), [qq.id]: !sv } }; this.setSave(sa); },
+          hasCnt: qq.t === 'area' || len > 900, cnt: len.toLocaleString('es-CL') + ' / 1.200', cntFg: len > 1200 ? '#B3263A' : len > 1000 ? '#C0680E' : '#5A6472',
+          reset: () => this.setAns(it, qq, qq.v), resetTxt: 'Volver a la propuesta', kitCopy: kit && ed && !empty, copy: () => this.copy(key, disp), copyTxt: S.copied[key] ? 'Copiado' : 'Copiar', copyIcon: S.copied[key] ? 'check' : 'content_copy',
+          hasFoot: ed,
+          ans: qq.t === 'sens' ? 'Lo escribes tú en el portal' : empty ? 'Falta tu respuesta' : disp, ansFg: qq.t === 'sens' ? '#8E1F30' : empty ? '#8A4B0B' : '#1B2430',
+          hasFlag: !!err || missing || changed, flag: err ? 'Revisa este dato' : missing ? 'Obligatoria · toca para responder' : 'Cambiado por ti', flagFg: err ? '#B3263A' : missing ? '#8A4B0B' : '#2C3E50',
+          chev: '', cur: 'default', openEd: () => {} };
+      });
+      const ch = this.changes(it), over = ch.len > this.TOT, near = ch.len >= this.TOT * 0.8;
+      const nErr = rows.filter(r => r.hasErr).length + (msgErr ? 1 : 0), nMiss = this.nMissing(it);
+      const sens = !kit && this.sensReq(it);
+      const notes = [], N = (icon, t, fg) => notes.push({ icon, t, fg });
+      const RED = '#B3263A', ORG = '#8A4B0B', GR = '#5A6472';
+      const bandeja = ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal);
+      let main = null, sec = bandeja ? { t: 'Descartar', act: () => askDesc(it.id) } : { t: 'Cancelar', act: () => { if (this.decidirV3(it, 'cancelar')) { set({ sel: null }); this.toast('Cancelación enviada: toca Submit en GitHub.'); } } };
+      const verAviso = () => { if (it.enlace) this.abrir(it.enlace); else this.toast('Este aviso no trae enlace.'); };
+      if (it.sinRef) N('block', 'Falta ref: este aviso no se puede decidir desde la app.', RED);
+      if (prep) N('notifications', 'Te aviso por Telegram cuando esté listo.', GR);
+      else if (aviso && it.aprobable && !it.sinRef) {
+        N('science', this.prueba(it) ? 'Se llenará en el portal y te llega la captura por Telegram.' : 'Se envía de verdad, sin que veas el formulario antes.', GR);
+        main = { t: 'Postular', icon: 'send', on: true, act: () => this.openAprobar(it) };
+      } else if (aviso) main = { t: 'Ver aviso original', icon: 'open_in_new', sec: true, on: !!it.enlace, act: verAviso };
+      else if (kit) {
+        if (nErr) N('block', 'Corrige lo marcado en rojo antes de copiarlo.', RED);
+        main = { t: 'Ya postulé', icon: 'check', on: !it.sinRef, act: () => { if (this.decidirV3(it, 'postule')) { const E2 = { ...this.state.edits }; delete E2[it.id]; this.setEdits(E2); set({ sel: null }); this.toast('Marqué «Ya postulé»: toca Submit en GitHub.'); } } };
+      } else {
+        if (over) N('block', 'Tu edición es muy larga: acórtala o usa /edito en el bot.', RED);
+        else if (nErr) N('block', 'Corrige ' + (nErr > 1 ? nErr + ' campos marcados' : 'el campo marcado') + ' en rojo.', RED);
+        else if (nMiss && !sens) N('edit_note', 'Falta ' + nMiss + (nMiss > 1 ? ' respuestas' : ' respuesta'), ORG);
+        if (sens) N('lock', 'El portal pide tu RUT y no lo trae lleno: terminas tú allá, con todo lo demás listo.', GR);
+        if (this.prueba(it) && !sens) N('science', 'Este portal aún está en prueba: se llena todo, pero no se envía. Te llega la captura.', GR);
+        if (fuera && !sens) N('schedule', 'Sale a las ' + (M.franja ? M.franja[0] : '09:00') + '.', GR);
+        const on = !it.sinRef && !over && !nErr && (sens || !nMiss);
+        main = sens ? { t: 'Terminar en el portal', icon: 'open_in_new', on, act: () => { if (!on) return; this.setMarca(it, 'kit'); this.toast('Te armé el kit: copia lo listo y pon el RUT en el portal.'); setTimeout(() => this.top(), 0); } }
+          : { t: 'Postular', icon: 'send', on, act: () => { if (on) this.openPost(it); } };
+      }
+      const mainS = main ? { ...main, off: !main.on, bg: main.sec ? '#fff' : main.on ? '#2C3E50' : '#DCE2EA', fg: main.sec ? '#2C3E50' : main.on ? '#fff' : '#8B95A3', bd: main.sec ? '#2C3E50' : main.on ? '#2C3E50' : '#DCE2EA', cur: main.on ? 'pointer' : 'not-allowed' } : {};
+      const calzaOpen = S.open['calza:' + it.id] ?? false;
+      const cvQ = (it.form || []).find(qq => qq.t === 'file');
+      const nPreg = (it.form || []).filter(qq => qq.t !== 'file' && qq.t !== 'locked').length;
+      const rowGroups = [{ hasTit: false, open: true, rows }];
+      const msgRow = { val: msgVal, onText: e => this.setMsg(it, e.target.value), changed: msgChanged, reset: () => this.setMsg(it, it.msg), err: msgErr || '', hasErr: !!msgErr, bd: msgErr ? '#B3263A' : '#DCE2EA',
+        cnt: msgVal.length.toLocaleString('es-CL') + ' / 2.000', cntFg: msgVal.length > 2000 ? '#B3263A' : msgVal.length > 1700 ? '#C0680E' : '#5A6472' };
+      R = { recovered: !!S.recovered[it.id] && ch.n > 0, dropDraft: () => { const E2 = { ...this.state.edits }; delete E2[it.id]; this.setEdits(E2); const rc = { ...this.state.recovered }; delete rc[it.id]; set({ recovered: rc }); },
+        cambio: !!it.cambio && full, modoTxt: Mo[0], mBg: Mo[1], mFg: Mo[2], pts: it.pts == null ? '–' : it.pts, cargo: it.cargo, empresa: it.empresa, portal: it.portal, verAviso,
+        hasSteps: false, steps: [],
+        showHead: true, showCalza: true, showPrep: prep, showAviso: aviso, showKitSteps: kit && full,
+        showMsgFull: full, showForm: full, showSummary: false,
+        toggleCalza: () => set({ open: { ...this.state.open, ['calza:' + it.id]: !calzaOpen } }), calzaOpen, calzaIcon: calzaOpen ? 'expand_less' : 'expand_more',
+        calzaSub: it.razones.length + (it.razones.length > 1 ? ' razones' : ' razón') + (it.brechas.length ? ' · ' + it.brechas.length + (it.brechas.length > 1 ? ' brechas' : ' brecha') : ''), razones: it.razones, brechas: it.brechas,
+        listo: it.listo || '', avisoIcon: st === 'solo_aviso' ? 'info' : 'pending', avisoTit: st === 'solo_aviso' ? 'Este portal todavía no se postula desde la app' : it.aprobable ? 'Formulario aún no preparado' : 'Este portal está en revisión',
+        avisoTxt: it.avisoTxt || (st === 'solo_aviso' ? 'Abre el aviso original y postula allá si te interesa, o descártala.' : it.aprobable ? 'Todavía no hay formulario previsto para revisar. Puedes postular igual: el agente lo llena en el portal y te manda la captura por Telegram.' : 'Este portal no está encendido para postular desde la app: puedes descartar el aviso o abrir el original.'),
+        canEdito: !!it.ref && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal) && full, openEdito: () => set({ sheet: { k: 'edit', id: it.id } }),
+        canKitTg: kit && !it.sinRef && st !== 'kit_enviado' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal), pedirKit: () => this.openAprobar(it),
+        kit, kitBanner: st === 'kit_enviado' ? 'Este portal pide tu RUT: termina allá. Tu kit: 2 minutos.' : 'Este portal no permite postular en automático. Tu kit: 2 minutos.',
+        abrirTxt: it.portal === 'LinkedIn' ? 'Abrir en la app de LinkedIn' : 'Abrir la oferta en ' + it.portal, abrirOferta: verAviso, cv: cvQ ? cvQ.v : '',
+        msgTit: kit ? '3 · Copia tu mensaje' : 'Mensaje', msgH: '170px',
+        formTit: kit ? '4 · Tus respuestas' : 'Formulario del portal', formSub: kit ? 'Cópialas una a una en el portal.' : nPreg + ' preguntas, en el orden del portal',
+        M: { ...msgRow, copy: () => this.copy(mk, msgVal), copyTxt: S.copied[mk] ? 'Copiado' : 'Copiar', copyIcon: S.copied[mk] ? 'check' : 'content_copy' },
+        rows, rowGroups, sum: [], notes, hasNotes: notes.length > 0, hasMain: !!main, main: mainS, sec, cols: main ? '1fr 2fr' : '1fr',
+        hasCnt: full && !kit && ch.n > 0, cntTxt: 'Tu edición: ' + ch.len.toLocaleString('es-CL') + ' / ' + this.TOT.toLocaleString('es-CL') + ' caracteres', cntFg: over ? '#B3263A' : near ? '#C0680E' : '#8B95A3' };
+    }
+
+    // hoja
+    const sh0 = S.sheet, shIt = sh0 ? this.item(sh0.id) : null;
+    let sh = { notes: [] };
+    if (shIt) { const n = this.changes(shIt).n, tx = this.textosHoja(shIt, sh0); sh = { cargo: shIt.cargo, portal: shIt.portal, intro: tx.intro, paso1: tx.paso1, extra: tx.extra, hasExtra: !!tx.extra, cambios: sh0.v3 === 'aprobar' ? '' : n ? 'con ' + n + (n > 1 ? ' cambios tuyos' : ' cambio tuyo') : 'sin cambios tuyos',
+      notes: [...(this.prueba(shIt) ? [{ icon: 'science', t: 'Portal en prueba: se llena todo pero no se envía. Te llega la captura por Telegram.' }] : []), ...(fuera ? [{ icon: 'schedule', t: 'Sale a las ' + (M.franja ? M.franja[0] : '09:00') + '.' }] : []),
+        ...(S.postMsg ? [{ icon: 'block', t: S.postMsg }] : [])] }; }
+    const doPost = () => { this.confirmarPost(); setTimeout(() => this.top(), 0); };
+    const doDesc = () => { if (!S.motivo || !shIt) return; const it = shIt, mot = S.motivo.toLowerCase(); if (!this.decidirV3(it, 'descartar', mot)) return; set({ sheet: null, sel: null }); this.toast('Descartada por ' + mot + ': toca Submit en GitHub.', () => { this.quitarMarca(it); set({ toast: null }); }, 'Deshacer'); };
+    const motivos = ['Inglés', 'Área', 'Sueldo', 'Modalidad', 'Otro'].map(m => { const on = S.motivo === m; return { t: m, pick: () => set({ motivo: m }), bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : '#DCE2EA' }; });
+
+    // estado
+    const SESS_NO = ['preparado', 'preparando', 'solo_aviso', 'en_revision_portal'];
+    const fechaDe = x => (x.d.t ? 'Hoy ' + x.d.hora : AppV2.fechaTxt(x.it.fecha, M.hoy));
+    const notaDe = x => x.d.recarga ? 'Recarga para ver el resultado' : x.st === 'no_aplicada' ? 'Tu postulación no se aplicó: ' + x.it.motivo : x.st === 'descartada' ? 'Motivo: ' + (x.d.motivo || 'sin motivo') : x.st === 'cancelacion_enviada' ? 'Falta tocar Submit en GitHub' : x.d.mano ? 'Marcada por ti a las ' + x.d.hora + ' · falta confirmar' : x.d.a === 'reintentar' && x.st === 'decision_enviada' ? 'Reintento enviado: toca Submit en GitHub' : x.d.sinSubmit ? '¿No alcanzaste a tocar Submit?' : '';
+    const lista = all.filter(x => !SESS_NO.includes(x.st)).map(x => ({ x, id: x.it.id, cargo: x.it.cargo, empresa: x.it.empresa, portal: x.it.portal, st: x.st, fecha: fechaDe(x), c: Math.max(x.it.c, this.changes(x.it).n) > 0, nota: notaDe(x) }))
+      .sort((a, b) => (b.x.d.t || 0) - (a.x.d.t || 0) || String(b.x.it.fecha).localeCompare(String(a.x.it.fecha)));
+    const GRP = [['todas', 'Todas', null, null], ['accion', 'Requieren acción', ['requiere_accion', 'error', 'no_aplicada', 'manual'], '#B3263A'], ['curso', 'En curso', ['decision_enviada', 'cancelacion_enviada', 'en_cola', 'enviando', 'kit_enviado'], '#2378B5'], ['enviadas', 'Enviadas', ['enviada', 'seco_ok'], '#2E8B57'], ['resp', 'Con respuesta', ['respuesta', 'entrevista', 'oferta'], '#5B3FA0'], ['cerr', 'Cerradas', ['rechazo', 'sin_respuesta', 'cerrada', 'descartada'], '#4A5562']];
+    const eChips = GRP.map(([k, t, sts, c]) => { const on = S.eFil === k; return { t, n: sts ? lista.filter(p => sts.includes(p.st)).length : lista.length, dot: !!c, dotC: c || '', bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : '#DCE2EA', pick: () => set({ eFil: k }) }; });
+    const fg = GRP.find(g => g[0] === S.eFil) || GRP[0];
+    const eRows = lista.filter(p => (!fg[2] || fg[2].includes(p.st)) && (!S.eCamb || p.c)).map(p => { const P = ST[p.st] || ST.cerrada, it = p.x.it;
+      const puedeV3 = !it.sinRef && !!it.ref && it.rev !== true;
+      return { cargo: p.cargo, sub: [p.empresa, p.portal, p.fecha].filter(Boolean).join(' · '), pTxt: P.t, pBg: P.bg, pFg: P.fg, nota: p.nota, hasNota: !!p.nota, c: p.c,
+        verTxt: p.st === 'requiere_accion' ? 'Abrir' : 'Ver aviso', ver: () => { if (it.enlace) this.abrir(it.enlace); else this.toast('Este aviso no trae enlace.'); },
+        canRetry: puedeV3 && (['error', 'requiere_accion'].includes(p.st) || (p.st === 'manual' && it.modo === 'auto') || (p.st === 'seco_ok' && ((M.portInfo || {})[it.portalKey] || {}).modo === 'real')),
+        retry: () => { if (this.decidirV3(it, 'reintentar')) this.toast('Se abrió GitHub para reintentar: toca Submit allá.'); },
+        canPostule: puedeV3 && ['manual', 'seco_ok', 'kit_enviado'].includes(p.st),
+        postule: () => { if (this.decidirV3(it, 'postule')) this.toast('Marqué «Postulé»: toca Submit en GitHub.'); },
+        canCancelE: puedeV3 && ['requiere_accion', 'manual', 'kit_enviado'].includes(p.st),
+        cancelE: () => { if (this.decidirV3(it, 'cancelar')) this.toast('Cancelación enviada: toca Submit en GitHub.'); } }; });
+    const nAcc = lista.filter(p => ['requiere_accion', 'error', 'manual', 'no_aplicada'].includes(p.st)).length;
+    const EP = (S.data && S.data.estado_postulaciones) || {}, enNum = v => (typeof v === 'number' && isFinite(v)) ? v : null;
+    const ENV = ['enviada', 'respuesta', 'entrevista', 'oferta', 'rechazo', 'sin_respuesta', 'cerrada'];
+    const envHoy = enNum(EP.enviadas_hoy) !== null ? EP.enviadas_hoy : lista.filter(p => ENV.includes(p.st) && p.x.it.fecha === M.hoy).length;
+    const envSem = enNum(EP.enviadas_semana) !== null ? EP.enviadas_semana : lista.filter(p => ENV.includes(p.st)).length;
+    const entrev = enNum(EP.entrevistas) !== null ? EP.entrevistas : lista.filter(p => p.st === 'entrevista' || p.st === 'oferta').length;
+    const eNums = [{ n: envHoy, l: 'enviadas hoy' }, { n: envSem, l: 'esta semana' }, { n: entrev, l: 'entrevistas' }];
+
+    const MB = { 'Automático': ['#E3E9F0', '#2C3E50'], 'En prueba': ['#E3EFF9', '#1D4E73'], 'Asistido': ['#F7F1E7', '#6E521F'], 'Solo aviso': ['#EEF1F5', '#5A6472'], 'Postulador': ['#FBE3C8', '#8A4B0B'] };
+    const EBD = { ok: ['Al día', '#2E8B57'], pausada: ['En pausa', '#C0680E'], bloqueada: ['Bloqueado', '#B3263A'], error: ['Error', '#B3263A'], sin_correr: ['Sin correr', '#8B95A3'] };
+    const portales = [
+      ...M.pausas.map(p => ({ n: 'Postulador · ' + p.n, m: 'Postulador', mBg: MB.Postulador[0], mFg: MB.Postulador[1], hTxt: 'En pausa' + (p.desde ? ' desde ' + p.desde : ''), hasNum: false, l: 0, nu: 0, e: 'En pausa', eFg: '#C0680E', nota: 'Se reanuda desde Telegram con /reanudar ' + p.clave + (p.motivo ? ' · ' + p.motivo : ''), hasNota: true })),
+      ...M.portales.map(b => { const e = EBD[b.est], nota = [b.est === 'pausada' && b.hasta ? 'Pausada hasta ' + b.hasta : '', b.motivo].filter(Boolean).join(' · ');
+        return { n: b.n, m: b.m, mBg: (MB[b.m] || MB['Solo aviso'])[0], mFg: (MB[b.m] || MB['Solo aviso'])[1], hTxt: b.h === 'nunca' ? 'Nunca corrió' : 'Corrió ' + b.h, hasNum: true, l: b.l, nu: b.nu, e: e[0], eFg: e[1], nota, hasNota: !!nota }; })];
+    const nBus = M.portales.length;
+
+    const TB = [['hoy', 'today', 'Hoy'], ['mapa', 'route', 'Mapa'], ['bandeja', 'inbox', 'Bandeja', revAll.length, '#2C3E50'], ['estado', 'monitoring', 'Estado', nAcc, '#B3263A'], ['busqueda', 'travel_explore', 'Búsqueda']];
+    const tabs = TB.map(t => { const on = S.tab === t[0]; return { icon: t[1], label: t[2], n: t[3] || 0, badge: !!t[3], bBg: t[4] || '#2C3E50', fg: on ? '#8C6A2E' : '#5A6472', pill: on ? '#F7F1E7' : 'transparent', weight: on ? '800' : '600', pick: () => setTab(t[0]) }; });
+    const D = new Date(), DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'], MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const selIt = selId ? this.item(selId) : null;
+    const TIT = { hoy: 'Mis postulaciones', mapa: 'Mis postulaciones', bandeja: 'Bandeja', estado: 'Estado', busqueda: 'Búsqueda' };
+    const L = this.lockVals();
+    const bus = M.actualizado ? AppV2.hora(M.actualizado) : '';
+
+    return {
+      alto: this.props.alto || '100dvh', scRef: this.scRef,
+      onScroll: e => { const y = e.currentTarget.scrollTop > 30; if (y !== this.state.scd) this.setState({ scd: y }); },
+      notScd: !S.scd, stickSh: S.scd ? '0 6px 12px -8px rgba(20,30,50,.25)' : 'none',
+      hdrBack: reviewing, hdrMain: !reviewing, hdrSub: selIt ? selIt.cargo + ' · ' + selIt.portal : '', hdrTit: TIT[S.tab] || 'Mis postulaciones',
+      back: () => { set({ sel: null }); setTimeout(() => this.top(), 0); },
+      fechaTxt: DIAS[D.getDay()] + ' ' + D.getDate() + ' de ' + MES[D.getMonth()],
+      tabs, showTabs: !reviewing,
+      isHoy: S.tab === 'hoy', isMapa: S.tab === 'mapa', isEstado: S.tab === 'estado', isBusqueda: S.tab === 'busqueda', goBandeja: () => setTab('bandeja'),
+      legacyHref: '../../movil.html',
+      nRevTxt: revAll.length === 1 ? '1 oferta para revisar' : revAll.length + ' ofertas para revisar', busqTxt: bus ? 'Búsqueda ' + bus : '', vacioTxt: 'No hay ofertas por revisar.',
+      showList: isB_ && !reviewing, showExtras: isB_ && !reviewing, reviewing,
+      q: S.q, hasQ: !!S.q, onQ: e => set({ q: e.target.value }), clearQ: () => set({ q: '' }),
+      fils: [['todas', 'Todas'], ['auto', 'Automáticas'], ['asist', 'Asistidas']].map(([k, t]) => ({ t, bg: S.fil === k ? '#2C3E50' : 'transparent', fg: S.fil === k ? '#fff' : '#3C4552', pick: () => set({ fil: k }) })),
+      groups, vacio: revAll.length === 0, sinRes: revAll.length > 0 && rev.length === 0, aprob, hasAprob: aprob.length > 0, hechas, hasHechas: hechas.length > 0,
+      R,
+      sheetOn: !!shIt, shPost: !!sh0 && sh0.k === 'post', shDesc: !!sh0 && sh0.k === 'desc', sh, doPost, doDesc, motivos,
+      postOff: !S.postUrl, postOp: S.postUrl ? '1' : '.5',
+      descOff: !S.motivo, descBg: S.motivo ? '#B3263A' : '#DCE2EA', descFg: S.motivo ? '#fff' : '#8B95A3',
+      closeSheet: () => set({ sheet: null, postUrl: null }), shEdit: !!sh0 && sh0.k === 'edit', edCmd: shIt ? this.editoCmd(shIt) + 'lo que hay que cambiar' : '', edCopy: () => this.copy('edito', this.editoCmd(shIt)), edLbl: S.copied.edito ? 'Copiado' : 'Copiar', stop: e => e.stopPropagation(),
+      eNums, eChips, eRows, eVacio: eRows.length === 0, camb: { bg: S.eCamb ? '#2C3E50' : '#fff', fg: S.eCamb ? '#fff' : '#1B2430', bd: S.eCamb ? '#2C3E50' : '#DCE2EA' }, toggleCamb: () => set({ eCamb: !S.eCamb }),
+      portales, nPortTxt: nBus + (nBus === 1 ? ' portal' : ' portales'), actTxt: bus ? 'Actualizado ' + bus : '',
+      hasToast: !!S.toast, toastTxt: S.toast ? S.toast.t : '', toastHasAct: !!(S.toast && S.toast.act), toastAct: S.toast && S.toast.act ? S.toast.act : () => {}, toastActTxt: S.toast ? S.toast.actTxt || '' : '',
+      ...L
+    };
+  }
+}
+</script>
+</body>
+</html>
