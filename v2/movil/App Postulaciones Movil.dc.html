@@ -157,15 +157,17 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 </div>
 <sc-if value="{{ r.whyOpen }}"><div style="display:flex;gap:6px;align-items:flex-start;background:#F7F1E7;border-radius:10px;padding:8px 10px;font-size:13px;line-height:1.4;color:#5C4A26;animation:amFade .2s ease backwards"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1.15;color:#8C6A2E">auto_awesome</span>{{ r.why }}</div></sc-if>
 <sc-if value="{{ r.hasNota }}"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;line-height:1.4;color:{{ r.notaFg }}"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1.15">smart_toy</span>{{ r.nota }}</div></sc-if>
+<sc-if value="{{ r.hasAlt }}"><button onClick="{{ r.useAlt }}" title="{{ r.altWhy }}" style="min-height:40px;padding:0 12px;border-radius:11px;border:1.5px solid #8C6A2E;background:#F7F1E7;color:#5C4A26;font-size:13.5px;font-weight:800;cursor:pointer;align-self:flex-start">Usar opción flexible ({{ r.altTxt }})</button></sc-if>
 <sc-if value="{{ r.isText }}"><input value="{{ r.val }}" onChange="{{ r.onText }}" placeholder="{{ r.ph }}" style="height:48px;box-sizing:border-box;width:100%;border:1.5px solid {{ r.bd }};border-radius:12px;padding:0 12px;font-size:16px;color:#1B2430;outline:0;background:#fff"></sc-if>
 <sc-if value="{{ r.isArea }}"><textarea value="{{ r.val }}" onChange="{{ r.onText }}" style="min-height:130px;resize:vertical;box-sizing:border-box;width:100%;border:1.5px solid {{ r.bd }};border-radius:12px;padding:12px;font-size:15px;line-height:1.5;color:#1B2430;outline:0;background:#fff"></textarea></sc-if>
 <sc-if value="{{ r.isOpts }}"><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ r.opts }}" as="o"><button onClick="{{ o.pick }}" style="min-height:44px;padding:0 14px;border-radius:11px;border:1.5px solid {{ o.bd }};background:{{ o.bg }};color:{{ o.fg }};font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;cursor:pointer;transition-property:background-color,color,border-color;transition-duration:.15s"><sc-if value="{{ o.multi }}"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">{{ o.icon }}</span></sc-if>{{ o.t }}</button></sc-for></div></sc-if>
+<sc-if value="{{ r.hasCasilla }}"><div style="font-size:14px;font-weight:800;color:#1B2430">{{ r.casillaTxt }}</div></sc-if>
 <sc-if value="{{ r.isFile }}"><div style="display:flex;gap:10px;align-items:center;background:#F6F8FB;border-radius:12px;padding:10px 12px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#B3263A">picture_as_pdf</span><div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis">{{ r.val }}</span><span style="font-size:12px;color:#5A6472">No se cambia aquí: el archivo te llega por Telegram</span></div></div></sc-if>
-<sc-if value="{{ r.isLocked }}"><div style="display:flex;gap:10px;align-items:center;background:#F6F8FB;border-radius:12px;padding:12px;font-size:13.5px;color:#5A6472"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">lock</span>{{ r.val }}</div></sc-if>
-<sc-if value="{{ r.isSens }}"><div style="display:flex;gap:10px;align-items:center;background:#FBE1E5;border-radius:12px;padding:12px;font-size:13.5px;font-weight:700;color:#8E1F30"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">lock</span>Lo escribes tú en el portal</div></sc-if>
+<sc-if value="{{ r.isLocked }}"><div style="display:flex;gap:10px;align-items:flex-start;background:#F6F8FB;border-radius:12px;padding:12px;font-size:13.5px;line-height:1.5;color:#3C4552"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1.3">lock</span><div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px"><sc-if value="{{ r.lockTexto }}"><span style="font-size:12px;font-weight:700;color:#5A6472">Lo pone el portal desde tu perfil:</span></sc-if><div style="white-space:pre-wrap;word-break:break-word;max-height:240px;overflow-y:auto;-webkit-overflow-scrolling:touch">{{ r.val }}</div><sc-if value="{{ r.lockNota }}"><span style="font-size:12px;color:#5A6472">En la app se ocultan tus datos de contacto; el portal envía tu texto completo.</span></sc-if></div></div></sc-if>
+<sc-if value="{{ r.isSens }}"><div style="display:flex;gap:10px;align-items:center;background:#FBE1E5;border-radius:12px;padding:12px;font-size:13.5px;font-weight:700;color:#8E1F30"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">lock</span>{{ r.sensTxt }}</div></sc-if>
 <sc-if value="{{ r.hasErr }}"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;font-weight:700;line-height:1.4;color:#B3263A"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1.1">block</span>{{ r.err }}</div></sc-if>
 <sc-if value="{{ r.hasFoot }}"><div style="display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:space-between">
-<button onClick="{{ r.toggleSave }}" style="display:flex;align-items:center;gap:7px;min-height:40px;background:transparent;border:0;padding:0;color:#3C4552;font-size:13px;font-weight:600;cursor:pointer"><span style="width:20px;height:20px;box-sizing:border-box;border-radius:6px;border:2px solid {{ r.svBd }};background:{{ r.svBg }};display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Material Symbols Rounded';font-size:15px;line-height:1">{{ r.svIcon }}</span>Guardar para próximas</button>
+<sc-if value="{{ r.canSave }}"><button onClick="{{ r.toggleSave }}" style="display:flex;align-items:center;gap:7px;min-height:40px;background:transparent;border:0;padding:0;color:#3C4552;font-size:13px;font-weight:600;cursor:pointer"><span style="width:20px;height:20px;box-sizing:border-box;border-radius:6px;border:2px solid {{ r.svBd }};background:{{ r.svBg }};display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Material Symbols Rounded';font-size:15px;line-height:1">{{ r.svIcon }}</span>Guardar para próximas</button></sc-if>
 <div style="display:flex;gap:10px;align-items:center;margin-left:auto">
 <sc-if value="{{ r.hasCnt }}"><span style="font-size:12px;color:{{ r.cntFg }};font-variant-numeric:tabular-nums">{{ r.cnt }}</span></sc-if>
 <sc-if value="{{ r.changed }}"><button onClick="{{ r.reset }}" style="min-height:40px;padding:0 2px;border:0;background:transparent;color:#2378B5;font-size:13px;font-weight:700;cursor:pointer;display:flex;gap:4px;align-items:center"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1">undo</span>{{ r.resetTxt }}</button></sc-if>
@@ -346,33 +348,35 @@ class Component extends DCLogic {
         const v = this.val(it, qq), ed = EDIT.includes(qq.t), empty = this.empty(v);
         const changed = ed && String(v) !== String(qq.v), missing = qq.req && ed && empty;
         const isTxt = qq.t === 'text' || qq.t === 'area';
-        const err = isTxt && !kit ? this.errFila(qq, v) : null;
+        const err = qq.casilla && qq.req && v === 'No marcar' ? 'Esta casilla es obligatoria: el portal no deja postular sin marcarla.' : isTxt && !kit ? this.errFila(qq, v) : null;
         const O = ORIG[qq.o === 'falta' && !empty ? 'tuya' : qq.o] || ORIG.guardada;
         const key = it.id + ':' + qq.id, whyOpen = !!S.open['why:' + key], sv = !!((S.save[it.id] || {})[qq.id]);
         const len = String(v).length;
         const disp = v;
         return { qid: qq.id, o: qq.o, nuevaRaw: false, sensRaw: qq.t === 'sens',
-          q: qq.q, req: qq.req && qq.t !== 'file' && qq.t !== 'locked', nueva: false, changed, missing, oIcon: O[0], oTxt: O[1], oBg: O[2], oFg: O[3],
+          q: qq.q, req: qq.req && qq.t !== 'file' && qq.t !== 'locked', nueva: false, changed, missing, oIcon: O[0], oTxt: qq.chip || O[1], oBg: O[2], oFg: O[3],
           hasWhy: !!qq.why && qq.o === 'sugerida', why: qq.why || '', whyOpen, toggleWhy: () => set({ open: { ...this.state.open, ['why:' + key]: !whyOpen } }),
+          hasAlt: !!qq.alt && String(v) !== String(qq.alt), altTxt: qq.alt || '', altWhy: qq.altWhy || '', useAlt: () => this.setAns(it, qq, qq.alt),
           hasNota: !!qq.nota && (qq.t === 'sens' || empty), nota: qq.nota || '', notaFg: qq.t === 'sens' ? '#5A6472' : '#8A4B0B',
-          isText: qq.t === 'text', isArea: qq.t === 'area', isOpts: qq.t === 'opts', isFile: qq.t === 'file', isLocked: qq.t === 'locked', isSens: qq.t === 'sens',
+          isText: qq.t === 'text', isArea: qq.t === 'area', isOpts: qq.t === 'opts', isFile: qq.t === 'file', hasCasilla: qq.casilla === true && !empty, casillaTxt: v === 'Marcar' ? 'Se marca: Sí' : 'Se marca: No', isLocked: qq.t === 'locked', lockTexto: qq.t === 'locked' && qq.texto === true, lockNota: qq.t === 'locked' && qq.texto === true && (/\[(RUT|correo|teléfono) omitido\]/.test(qq.v) || /…$/.test(qq.v)), sensTxt: qq.sensTxt || 'Lo escribes tú en el portal', isSens: qq.t === 'sens',
           val: disp, ph: qq.ph || '', onText: e => this.setAns(it, qq, e.target.value),
           bd: err ? '#B3263A' : missing ? '#D9822B' : '#DCE2EA', bg: missing ? '#FFF8F0' : '#fff', err: err || '', hasErr: !!err,
           opts: (qq.opts || []).map(o => { const on = v === o;
             return { t: o, multi: false, icon: on ? 'check_box' : 'check_box_outline_blank', icon2: on ? 'radio_button_checked' : 'radio_button_unchecked', bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : (missing ? '#D9822B' : '#DCE2EA'),
               pick: () => this.setAns(it, qq, o) }; }),
-          canSave: ed && !kit, svBd: sv ? '#2C3E50' : '#B9C3CF', svBg: sv ? '#2C3E50' : '#fff', svIcon: sv ? 'check' : '',
+          canSave: ed && !kit && !qq.casilla, svBd: sv ? '#2C3E50' : '#B9C3CF', svBg: sv ? '#2C3E50' : '#fff', svIcon: sv ? 'check' : '',
           toggleSave: () => { const sa = { ...this.state.save, [it.id]: { ...(this.state.save[it.id] || {}), [qq.id]: !sv } }; this.setSave(sa); },
           hasCnt: qq.t === 'area' || len > 900, cnt: len.toLocaleString('es-CL') + ' / 1.200', cntFg: len > 1200 ? '#B3263A' : len > 1000 ? '#C0680E' : '#5A6472',
           reset: () => this.setAns(it, qq, qq.v), resetTxt: 'Volver a la propuesta', kitCopy: kit && ed && !empty, copy: () => this.copy(key, disp), copyTxt: S.copied[key] ? 'Copiado' : 'Copiar', copyIcon: S.copied[key] ? 'check' : 'content_copy',
           hasFoot: ed,
-          ans: qq.t === 'sens' ? 'Lo escribes tú en el portal' : empty ? 'Falta tu respuesta' : disp, ansFg: qq.t === 'sens' ? '#8E1F30' : empty ? '#8A4B0B' : '#1B2430',
+          ans: qq.t === 'sens' ? (qq.sensTxt || 'Lo escribes tú en el portal') : empty ? 'Falta tu respuesta' : disp, ansFg: qq.t === 'sens' ? '#8E1F30' : empty ? '#8A4B0B' : '#1B2430',
           hasFlag: !!err || missing || changed, flag: err ? 'Revisa este dato' : missing ? 'Obligatoria · toca para responder' : 'Cambiado por ti', flagFg: err ? '#B3263A' : missing ? '#8A4B0B' : '#2C3E50',
           chev: '', cur: 'default', openEd: () => {} };
       });
       const ch = this.changes(it), over = ch.len > this.TOT, near = ch.len >= this.TOT * 0.8;
       const nErr = rows.filter(r => r.hasErr).length + (msgErr ? 1 : 0), nMiss = this.nMissing(it);
       const sens = !kit && this.sensReq(it);
+      const sinTexto = !kit && (it.form || []).some(q => q.sinTexto);      // previsto viejo: un campo del perfil sin su texto guardado; el VPS rechazaría el Postular
       const notes = [], N = (icon, t, fg) => notes.push({ icon, t, fg });
       const RED = '#B3263A', ORG = '#8A4B0B', GR = '#5A6472';
       const bandeja = ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal);
@@ -394,7 +398,8 @@ class Component extends DCLogic {
         if (sens) N('lock', 'El portal pide tu RUT y no lo trae lleno: terminas tú allá, con todo lo demás listo.', GR);
         if (this.prueba(it) && !sens) N('science', 'Este portal aún está en prueba: se llena todo, pero no se envía. Te llega la captura.', GR);
         if (fuera && !sens) N('schedule', 'Sale a las ' + (M.franja ? M.franja[0] : '09:00') + '.', GR);
-        const on = !it.sinRef && !over && !nErr && (sens || !nMiss);
+        if (sinTexto) N('hourglass_empty', 'Este aviso todavía no muestra todo lo que se enviará: espera a que se vuelva a preparar o, si no cambia en unas horas, postula directo en el portal.', ORG);
+        const on = !it.sinRef && !over && !nErr && !sinTexto && (sens || !nMiss);
         main = sens ? { t: 'Terminar en el portal', icon: 'open_in_new', on, act: () => { if (!on) return; this.setMarca(it, 'kit'); this.toast('Te armé el kit: copia lo listo y pon el RUT en el portal.'); setTimeout(() => this.top(), 0); } }
           : { t: 'Postular', icon: 'send', on, act: () => { if (on) this.openPost(it); } };
       }
