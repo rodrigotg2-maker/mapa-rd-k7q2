@@ -135,25 +135,56 @@
   /* ===== formulario previsto -> filas del prototipo ===== */
   // Fila: {id (campo_id), q, t: text|area|opts|file|locked|sens, o: perfil|guardada|sugerida|falta|portal|sens|cv, v, req, opts, why, nota, ph, num, editable}
   var M_PERFIL = 'Lo pone el portal desde tu perfil';
+  var M_SIN_GUARDAR = 'El portal ya trae este campo desde tu perfil, pero su texto no quedó guardado: se verá cuando el aviso se vuelva a preparar.';
+  var MARCAR = 'Marcar', NO_MARCAR = 'No marcar';
+  function sinTildes(t) { try { return txt(t).normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) { return txt(t); } }
+  /** ¿La etiqueta NO es una pregunta? Espejo de auditor_respuestas.legible (VPS): sin letras, «(campo sin nombre)» o una sola palabra con corchetes. */
+  function sinPregunta(etiqueta) {
+    var t = txt(etiqueta).trim();
+    if (!/\p{L}/u.test(t) || /^\W*campo sin nombre\W*$/i.test(sinTildes(t))) return true;
+    return !(/\s/.test(t) || !/[\[\]]/.test(t));
+  }
+  /* Fila del formulario para un campo del previsto, o null si el campo no se muestra. ESPEJO de previsto.vista_de_campo (VPS, agente_postulaciones/scripts/previsto.py):
+   * si cambias una, cambia la otra. Regla de la casa (29/11/2026, caso WiTi): Rodrigo VE lo que se enviará en cada campo; «Lo escribes tú en el portal» (t: 'sens')
+   * es solo para datos sensibles, archivos que no son el CV y obligatorios que ninguna respuesta resuelve. */
   function filaDeCampo(c) {
     var t = txt(c.tipo), fila = { id: txt(c.campo_id), q: txt(c.etiqueta), v: '', req: c.obligatorio === true, opts: arr(c.opciones).map(txt), why: '', nota: '', ph: '', num: c.numerico === true, usd: c.usd === true, editable: false };
     var resp = c.respuesta == null ? '' : txt(c.respuesta);
+    var fija = function (v, extra) { return Object.assign(fila, { t: 'locked', o: 'portal', v: v, req: false }, extra || {}); };
     if (t === 'archivo') {
       if (c.origen === 'perfil' && resp) return Object.assign(fila, { t: 'file', o: 'cv', v: resp, req: false });
       return Object.assign(fila, { t: 'sens', o: 'sens', nota: txt(c.motivo) || 'Es un archivo tuyo: súbelo en el portal.', req: c.obligatorio === true && c.resoluble === false });
     }
-    if (c.bloqueado === true || (c.prellenado === true && c.editable === false)) {
-      return Object.assign(fila, { t: 'locked', o: 'portal', v: c.bloqueado === true ? M_PERFIL : (resp || M_PERFIL), req: false });
+    if (c.obligatorio !== true && sinPregunta(c.etiqueta) && !resp.trim()) return null;       // el portal no pregunta nada aquí y no es obligatorio: no se muestra
+    if (c.bloqueado === true) return fija(M_PERFIL);                                           // nombre, correo, teléfono, RUT: el valor nunca viaja
+    if (c.prellenado === true && c.editable === false) {
+      if (t === 'casilla') return fija(resp ? 'Ya viene marcada en el portal' : 'El portal la deja sin marcar', { chip: 'Del portal' });
+      if (resp.trim()) return fija(resp, { texto: true });                                      // lo que el portal trae del perfil: se ve completo
+      if (c.respuesta === '') return fija('El portal lo deja vacío', { chip: 'Del portal' });
+      if (t === 'select' && /\b(cv|curriculum|curriculo|resume)\b/i.test(sinTildes(c.etiqueta))) return fija('Tu CV ya viene elegido en el portal', { chip: 'Del portal' });
+      return fija(M_SIN_GUARDAR, { sinTexto: true, chip: 'Del portal' });                                           // previsto viejo: el texto no se guardó (lo detecta previsto.campos_sin_respuesta_visible)
     }
-    if (c.resoluble === false || c.editable === false || c.sensible === true || t === 'casilla') {
-      return Object.assign(fila, { t: 'sens', o: 'sens', nota: txt(c.motivo) || 'Es un dato tuyo: no lo propongo ni viaja en la app.', req: c.obligatorio === true && c.origen === 'falta' && c.resoluble === false });
+    if (c.sensible === true || c.resoluble === false) {
+      if (c.sensible === true || c.obligatorio === true) {
+        return Object.assign(fila, { t: 'sens', o: 'sens', sensTxt: t === 'casilla' ? 'La marcas tú en el portal' : 'Lo escribes tú en el portal',
+          nota: txt(c.motivo) || 'Es un dato tuyo: no lo propongo ni viaja en la app.', req: c.obligatorio === true && c.origen === 'falta' && c.resoluble === false });
+      }
+      return fija(resp.trim() ? resp : (txt(c.motivo) || 'Queda vacío'), resp.trim() ? { texto: true } : { chip: 'Del portal' });
     }
+    if (c.editable === false) return fija(resp.trim() ? resp : (txt(c.motivo) || 'Queda como está en el portal'), resp.trim() ? { texto: true } : { chip: 'Del portal' });
     var origen = c.origen === 'agente' ? 'sugerida' : (c.origen === 'perfil' || c.origen === 'guardada' || c.origen === 'falta') ? c.origen : 'guardada';
     fila.o = origen;
     fila.editable = true;
+    if (t === 'casilla') {                                                                      // «Se marca: Sí»: elige Marcar / No marcar (una casilla obligatoria no puede quedar sin marcar)
+      fila.t = 'opts'; fila.casilla = true; fila.opts = [MARCAR, NO_MARCAR];
+      fila.v = !resp.trim() ? '' : /^(no|no marcar|no se marca)$/i.test(sinTildes(resp).trim()) ? NO_MARCAR : MARCAR;
+      fila.nota = origen === 'falta' ? txt(c.motivo) : '';
+      return fila;
+    }
     fila.t = (t === 'select' || t === 'radio') ? 'opts' : t === 'textarea' ? 'area' : 'text';
     fila.v = resp;
     if (origen === 'sugerida') fila.why = txt(c.motivo);
+    if (origen === 'sugerida' && /^\d{1,9}$/.test(txt(c.alternativa))) { fila.alt = txt(c.alternativa); fila.altWhy = txt(c.alternativa_motivo); }   // opción flexible de un sueldo propuesto (≈ 12 % menos)
     if (origen === 'falta') { fila.nota = txt(c.motivo); if (/enlace|link|url/i.test(txt(c.etiqueta) + ' ' + txt(c.motivo))) fila.ph = 'https://'; }
     return fila;
   }
@@ -218,9 +249,9 @@
         it.terminar = p.terminar_en_portal === true;
         it.msg = p.mensaje == null ? '' : txt(p.mensaje);
         var campos = arr(p.campos);
-        it.form = campos.filter(function (c) { return c && txt(c.tipo) !== 'mensaje'; }).map(filaDeCampo);
+        it.form = campos.filter(function (c) { return c && txt(c.tipo) !== 'mensaje'; }).map(filaDeCampo).filter(Boolean);
         it.msgReq = campos.some(function (c) { return c && txt(c.tipo) === 'mensaje' && c.origen === 'falta' && c.obligatorio === true && c.resoluble !== false; });
-        it.previsto = { form_hash: it.formHash, mensaje: p.mensaje == null ? null : txt(p.mensaje), campos: campos.map(function (c) { return { campo_id: txt(c.campo_id), respuesta: c.respuesta == null ? null : txt(c.respuesta) }; }) };
+        it.previsto = { form_hash: it.formHash, mensaje: p.mensaje == null ? null : txt(p.mensaje), campos: campos.map(function (c) { var f = txt(c.tipo) === 'casilla' ? filaDeCampo(c) : null; return { campo_id: txt(c.campo_id), respuesta: f && f.casilla ? (f.v || null) : (c.respuesta == null ? null : txt(c.respuesta)) }; }) };
         if (rz) { it.rechazoFecha = txt(rz.fecha); it.rechazoMs = msChile(rz.fecha); it.motivo = txt(rz.motivo); it.cambio = /formulario cambió/i.test(it.motivo); }
         items.push(it); return;
       }
@@ -570,6 +601,6 @@
 
   return { usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
     abrir: abrir, largoFrase: largoFrase, claveGuardada: claveGuardada, guardarClave: guardarClave, olvidarClave: olvidarClave, cifrarBorrador: cifrarBorrador,
-    descifrarBorrador: descifrarBorrador, urlV3: urlV3, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, enPrueba: enPrueba, montoOk: montoOk,
+    descifrarBorrador: descifrarBorrador, urlV3: urlV3, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, filaDeCampo: filaDeCampo, sinPregunta: sinPregunta, enPrueba: enPrueba, montoOk: montoOk,
     fechaTxt: fechaTxt, fechaHora: fechaHora, hora: hora, diasEntre: diasEntre, refOk: refOk, urlOk: urlOk };
 });
