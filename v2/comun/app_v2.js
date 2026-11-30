@@ -95,6 +95,55 @@
   function clavePortal(p) { return txt(p).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, ''); }
   function nombrePortal(p) { var k = clavePortal(p); return NOMBRES[k] || (txt(p) ? txt(p).charAt(0).toUpperCase() + txt(p).slice(1) : ''); }
 
+  /* ===== filtros de la Bandeja y Chrome en iOS (pedido de Rodrigo 30/11) ===== */
+  var MODALIDADES = ['remoto', 'hibrido', 'presencial', 'sin_dato'];
+  var NOM_MODALIDAD = { remoto: 'Remoto', hibrido: 'Híbrido', presencial: 'Presencial', sin_dato: 'Sin dato' };
+  var REGIONES = ['RM', 'otra', 'remoto'];                               // valores que trae el dato (`region`)
+  var FILTRO_REGIONES = ['RM', 'otra', 'remoto', 'sin_dato'];             // opciones del filtro; «sin_dato» = la oferta sin región
+  var NOM_REGION = { RM: 'Región Metropolitana', otra: 'Otras regiones', remoto: 'Remoto', sin_dato: 'Sin dato' };
+  var PUNTAJES = [0, 60, 70, 80];
+  var LS_FILTROS = 'postV2:filtros';
+  function modalidadDe(m) {
+    var k = txt(m).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
+    return k === 'hibrida' ? 'hibrido' : (k === 'remoto' || k === 'hibrido' || k === 'presencial') ? k : 'sin_dato';
+  }
+  function regionOk(r) { return REGIONES.indexOf(r) >= 0 ? r : ''; }
+  /** Región de una oferta: la que trae el dato (`region`, derivada en actualizar.py) o, si falta, «remoto» cuando la modalidad lo es. */
+  function regionDe(it) { return regionOk(it && it.region) || (it && it.modalidad === 'remoto' ? 'remoto' : ''); }
+  function listaTxt(a) { return arr(a).filter(function (v) { return typeof v === 'string' && v && v.length <= 40; }).filter(function (v, i, l) { return l.indexOf(v) === i; }).slice(0, 20); }
+  function filtrosVacios() { return { portales: [], modalidades: [], regiones: [], pts: 0 }; }
+  /** Filtros válidos a partir de lo que haya (guardado o lo que sea): nunca lanza y descarta lo que no entiende. */
+  function normalizarFiltros(o) {
+    var f = filtrosVacios();
+    if (!o || typeof o !== 'object') return f;
+    f.portales = listaTxt(o.portales);
+    f.modalidades = listaTxt(o.modalidades).filter(function (m) { return MODALIDADES.indexOf(m) >= 0; });
+    f.regiones = listaTxt(o.regiones).filter(function (r) { return FILTRO_REGIONES.indexOf(r) >= 0; });
+    f.pts = PUNTAJES.indexOf(o.pts) >= 0 ? o.pts : 0;
+    return f;
+  }
+  function leerFiltros() { try { return normalizarFiltros(JSON.parse(lsGet(LS_FILTROS) || 'null')); } catch (e) { return filtrosVacios(); } }
+  function nFiltros(f) { return f.portales.length + f.modalidades.length + f.regiones.length + (f.pts ? 1 : 0); }
+  /** ¿La oferta pasa los filtros? (dentro de un grupo basta una opción; entre grupos se exigen todos). */
+  function pasaFiltros(it, f) {
+    if (f.portales.length && f.portales.indexOf(it.portal) < 0) return false;
+    if (f.modalidades.length && f.modalidades.indexOf(modalidadDe(it.modalidad)) < 0) return false;
+    if (f.regiones.length && f.regiones.indexOf(regionDe(it) || 'sin_dato') < 0) return false;
+    if (f.pts && !(typeof it.pts === 'number' && it.pts >= f.pts)) return false;
+    return true;
+  }
+  /** Chrome para iOS no abre https://: usa su propio esquema (https -> googlechromes, http -> googlechrome). '' si la URL no es http(s). */
+  function esquemaChrome(url) {
+    var m = /^(https?):\/\/(\S+)$/i.exec(txt(url).trim());
+    return m ? (m[1].toLowerCase() === 'https' ? 'googlechromes://' : 'googlechrome://') + m[2] : '';
+  }
+  /** iPhone/iPad (también el iPad que se anuncia como Mac, con pantalla táctil) que no está ya dentro de Chrome. */
+  function iosSinChrome(ua, toques) {
+    ua = txt(ua);
+    if (/CriOS/.test(ua)) return false;
+    return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && Number(toques) > 1);
+  }
+
   /* ===== fechas ===== */
   function diasEntre(f, hoy) {
     var a = /^(\d{4})-(\d{2})-(\d{2})/.exec(txt(f)), b = /^(\d{4})-(\d{2})-(\d{2})/.exec(txt(hoy));
@@ -211,7 +260,8 @@
       var ref = refOk(x.ref) ? x.ref : '';
       return Object.assign({ id: ref || ('sr' + (++n)), ref: ref, sinRef: !ref, estadoReal: txt(x.estado), cargo: txt(x.titulo), empresa: txt(x.empresa), portal: nombrePortal(x.portal),
         portalKey: clavePortal(x.portal), pts: num(x.puntaje), enlace: urlOk(x.enlace), fecha: txt(x.fecha), razones: [], brechas: [], msg: '', form: [], cambio: false, motivo: '', listo: '',
-        previsto: null, terminar: false, msgReq: false, avisoTxt: '', c: 0, rev: true, listaKit: false }, extra);
+        previsto: null, terminar: false, msgReq: false, avisoTxt: '', c: 0, rev: true, listaKit: false,
+        modalidad: modalidadDe(x.modalidad), ubicacion: txt(x.ubicacion).slice(0, 80), region: regionOk(x.region) }, extra);
     }
     function modoDe(m, key) { return m === 'asistida' || (portInfo[key] && portInfo[key].asistido === true) ? 'asist' : 'auto'; }
 
@@ -479,6 +529,64 @@
       return true;
     },
 
+    /** Abre el aviso de un portal. En iPhone/iPad (en especial con la app instalada en la pantalla de inicio) lo abre en Google Chrome para ir y volver
+     *  entre la app y Chrome; en cualquier otro caso, igual que `abrir`. Ojo: también Firefox y Edge para iOS (UA FxiOS/EdgiOS) saltan a Chrome,
+     *  porque solo se excluye a quien ya está dentro de Chrome (CriOS); es lo pedido.
+     *  Si Chrome no está instalado, iOS no avisa ni lanza error: la página sigue visible. Por eso, ~1,5 s después se mira `document.visibilityState`:
+     *  si pasó a «hidden», Chrome abrió y se muestra `exito`; si sigue «visible», se avisa «No se abrió Chrome» con «Abrir aquí» (`abrir`, enlace normal).
+     *  `exito`: texto opcional del aviso de éxito. Devuelve false solo si el navegador bloqueó la pestaña (camino normal). */
+    abrirAviso: function (url, exito) {
+      var self = this, nav = raiz.navigator || {}, ch = esquemaChrome(url);
+      if (ch && iosSinChrome(nav.userAgent, nav.maxTouchPoints)) {
+        // Se marca si la página se ocultó en cualquier momento de la ventana (no solo justo a los 1,5 s): al volver rápido de Chrome
+        // la página ya está visible otra vez y no debe decir «No se abrió Chrome».
+        var doc = raiz.document, seOculto = false;
+        var marcar = function () { if (!doc || doc.visibilityState === 'hidden') seOculto = true; };
+        try { if (doc && doc.addEventListener) { doc.addEventListener('visibilitychange', marcar); raiz.addEventListener && raiz.addEventListener('pagehide', marcar); } } catch (e) {}
+        try { raiz.open(ch, '_self'); } catch (e) { return this.abrir(url); }
+        setTimeout(function () {
+          marcar();
+          try { if (doc && doc.removeEventListener) { doc.removeEventListener('visibilitychange', marcar); raiz.removeEventListener && raiz.removeEventListener('pagehide', marcar); } } catch (e) {}
+          if (!seOculto) self.toast('No se abrió Chrome.', function () { self.abrir(url); }, 'Abrir aquí');
+          else if (exito) self.toast(exito);
+        }, 1500);
+        return true;
+      }
+      var ok = this.abrir(url);
+      if (ok && exito) this.toast(exito);
+      return ok;
+    },
+    /* --- filtros de la Bandeja --- */
+    filtrosAct: function () { var S = this.state; return { portales: S.fp || [], modalidades: S.fm || [], regiones: S.fu || [], pts: S.fpts || 0 }; },
+    guardarFiltros: function (f) {
+      this.setState({ fp: f.portales, fm: f.modalidades, fu: f.regiones, fpts: f.pts });
+      lsSet(LS_FILTROS, JSON.stringify(f));
+    },
+    alternarFiltro: function (grupo, valor) {
+      var f = this.filtrosAct(), a = f[grupo].slice(), i = a.indexOf(valor);
+      if (i >= 0) a.splice(i, 1); else a.push(valor);
+      f[grupo] = a; this.guardarFiltros(f);
+    },
+    /** Valores de plantilla del panel de filtros. `revAll`: todas las ofertas por revisar; `n`: cuántas quedan tras filtros, búsqueda y modo. */
+    filtrosVals: function (revAll, n) {
+      var self = this, S = this.state, f = this.filtrosAct(), act = nFiltros(f);
+      var chip = function (t, on, pick) { return { t: t, on: on, ap: on ? 'true' : 'false', bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : '#DCE2EA', pick: pick }; };
+      var cuenta = {};
+      revAll.forEach(function (x) { cuenta[x.it.portal] = (cuenta[x.it.portal] || 0) + 1; });
+      f.portales.forEach(function (p) { if (!(p in cuenta)) cuenta[p] = 0; });          // un portal filtrado que ya no tiene ofertas sigue pudiéndose apagar
+      var hay = act > 0 || S.fil !== 'todas' || !!S.q.trim();
+      return {
+        fOpen: !!S.fopen, togF: function () { self.setState({ fopen: !S.fopen }); }, fIcon: S.fopen ? 'expand_less' : 'tune',
+        fBadge: String(act), fHayBadge: act > 0, fHay: hay,
+        fLimpiar: function () { self.guardarFiltros(filtrosVacios()); self.setState({ fil: 'todas', q: '' }); },
+        contTxt: n + ' de ' + revAll.length + (revAll.length === 1 ? ' oferta' : ' ofertas'),
+        fPortales: Object.keys(cuenta).sort(function (a, b) { return a.localeCompare(b, 'es'); }).map(function (p) { return chip(p + ' · ' + cuenta[p], f.portales.indexOf(p) >= 0, function () { self.alternarFiltro('portales', p); }); }),
+        fMods: MODALIDADES.map(function (m) { return chip(NOM_MODALIDAD[m], f.modalidades.indexOf(m) >= 0, function () { self.alternarFiltro('modalidades', m); }); }),
+        fRegs: FILTRO_REGIONES.map(function (r) { return chip(NOM_REGION[r], f.regiones.indexOf(r) >= 0, function () { self.alternarFiltro('regiones', r); }); }),
+        fPts: PUNTAJES.map(function (p) { return chip(p ? p + ' o más' : 'Cualquiera', f.pts === p, function () { var g = self.filtrosAct(); g.pts = p; self.guardarFiltros(g); }); })
+      };
+    },
+
     /* --- marcas locales de lo que ya abriste en GitHub (solo ref y acción; nada del contenido) --- */
     marca: function (it) {
       var m = (this.state.marcas || {})[it.id];
@@ -608,7 +716,7 @@
   function mezclar(host) { Object.keys(METODOS).forEach(function (k) { var f = METODOS[k]; host[k] = typeof f === 'function' ? f.bind(host) : f; }); }
   function estadoInicial() {
     return { tab: 'bandeja', sel: null, edits: {}, save: {}, marcas: {}, open: {}, sheet: null, motivo: null, toast: null, recovered: {}, copied: {}, priv: null, data: null, missing: false,
-      phrase: '', err: null, busy: false, showPw: false, q: '', fil: 'todas', eFil: 'todas', eCamb: false, postUrl: null, postMsg: '', tick: 0 };
+      phrase: '', err: null, busy: false, showPw: false, q: '', fil: 'todas', fp: leerFiltros().portales, fm: leerFiltros().modalidades, fu: leerFiltros().regiones, fpts: leerFiltros().pts, fopen: false, eFil: 'todas', eCamb: false, postUrl: null, postMsg: '', tick: 0 };
   }
   function leerMarcasYTab() {
     var marcas = {}, tab = lsGet(LS.tab) || 'bandeja';
@@ -621,7 +729,7 @@
     return { marcas: marcas, tab: tab, sel: sel, scroll: scroll };
   }
 
-  return { usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
+  return { esquemaChrome: esquemaChrome, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
     abrir: abrir, largoFrase: largoFrase, claveGuardada: claveGuardada, guardarClave: guardarClave, olvidarClave: olvidarClave, cifrarBorrador: cifrarBorrador,
     descifrarBorrador: descifrarBorrador, urlV3: urlV3, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, filaDeCampo: filaDeCampo, sinPregunta: sinPregunta, enPrueba: enPrueba, montoOk: montoOk,
     fechaTxt: fechaTxt, fechaHora: fechaHora, hora: hora, diasEntre: diasEntre, refOk: refOk, urlOk: urlOk };
