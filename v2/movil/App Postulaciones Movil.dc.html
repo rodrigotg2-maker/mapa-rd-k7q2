@@ -292,10 +292,16 @@ class Component extends DCLogic {
   scRef = React.createRef();
   componentDidMount() {
     const ini = AppV2.leerMarcasYTab();
-    this.setState({ marcas: ini.marcas, tab: ini.tab }, () => this.cargar());
+    this._scrollIni = ini.scroll; this._vSel = ini.sel || '';   // la oferta guardada conserva su hora: caduca 12 h después de abrirla, no de recargar
+    this.setState({ marcas: ini.marcas, tab: ini.tab, sel: ini.sel, open: { ...this.state.open, ...ini.open } }, () => this.cargar());
     this._iv = setInterval(() => this.setState(s => ({ tick: s.tick + 1 })), 30000);
   }
   componentWillUnmount() { clearInterval(this._iv); clearTimeout(this._tt); clearTimeout(this._tb); }
+  componentDidUpdate() {
+    this.recordarVista();
+    const s = this.scRef.current;
+    if (s && this._scrollIni && this.state.priv) { const y = this.scrollPendiente(); if (y != null) s.scrollTop = y; }   // vuelve a donde ibas
+  }
   top() { const s = this.scRef.current; if (s) s.scrollTop = 0; }
   renderVals() {
     const S = this.state, IT = this.items(), EDIT = this.EDIT, ST = this.ST(), set = o => this.setState(o);
@@ -383,7 +389,11 @@ class Component extends DCLogic {
       let main = null, sec = bandeja ? { t: 'Descartar', act: () => askDesc(it.id) } : { t: 'Cancelar', act: () => { if (this.decidirV3(it, 'cancelar')) { set({ sel: null }); this.toast('Cancelación enviada: toca Submit en GitHub.'); } } };
       const verAviso = () => { if (it.enlace) this.abrir(it.enlace); else this.toast('Este aviso no trae enlace.'); };
       const kitAbierta = !!S.open['kitAbierta:' + it.id];
-      const abrirKit = () => { verAviso(); if (it.enlace) set({ open: { ...this.state.open, ['kitAbierta:' + it.id]: true } }); };   // abrir la oferta deja el botón de abajo en «Ya postulé»
+      const abrirKit = () => {   // abrir la oferta deja el botón de abajo en «Ya postulé»; si el navegador la bloqueó, sigue en «Postular»
+        if (!it.enlace) { verAviso(); return false; }
+        if (!this.abrir(it.enlace)) return false;
+        set({ open: { ...this.state.open, ['kitAbierta:' + it.id]: true } }); return true;
+      };
       if (it.sinRef) N('block', 'Falta ref: este aviso no se puede decidir desde la app.', RED);
       if (prep) N('notifications', 'Te aviso por Telegram cuando esté listo.', GR);
       else if (aviso && it.aprobable && !it.sinRef) {
@@ -392,7 +402,7 @@ class Component extends DCLogic {
       } else if (aviso) main = { t: 'Ver aviso original', icon: 'open_in_new', sec: true, on: !!it.enlace, act: verAviso };
       else if (kit) {
         if (nErr) N('block', 'Corrige lo marcado en rojo antes de copiarlo.', RED);
-        if (it.enlace && !kitAbierta) main = { t: 'Postular', icon: 'open_in_new', on: !it.sinRef, act: () => { abrirKit(); this.toast('Copia cada campo y pégalo en ' + it.portal + '. Al terminar, vuelve y toca «Ya postulé».'); } };
+        if (it.enlace && !kitAbierta) main = { t: 'Postular', icon: 'open_in_new', on: !it.sinRef, act: () => { if (abrirKit()) this.toast('Copia cada campo y pégalo en ' + it.portal + '. Al terminar, vuelve y toca «Ya postulé».'); } };
         else main = { t: 'Ya postulé', icon: 'check', on: !it.sinRef, act: () => { if (this.decidirV3(it, 'postule')) { const E2 = { ...this.state.edits }; delete E2[it.id]; this.setEdits(E2); set({ sel: null }); this.toast('Marqué «Ya postulé»: toca Submit en GitHub.'); } } };
       } else {
         if (over) N('block', 'Tu edición es muy larga: acórtala o usa /edito en el bot.', RED);
@@ -488,7 +498,7 @@ class Component extends DCLogic {
 
     return {
       alto: this.props.alto || '100dvh', scRef: this.scRef,
-      onScroll: e => { const y = e.currentTarget.scrollTop > 30; if (y !== this.state.scd) this.setState({ scd: y }); },
+      onScroll: e => { const t = e.currentTarget.scrollTop, y = t > 30; this.recordarScroll(t); if (y !== this.state.scd) this.setState({ scd: y }); },
       notScd: !S.scd, stickSh: S.scd ? '0 6px 12px -8px rgba(20,30,50,.25)' : 'none',
       hdrBack: reviewing, hdrMain: !reviewing, hdrSub: selIt ? selIt.cargo + ' · ' + selIt.portal : '', hdrTit: TIT[S.tab] || 'Mis postulaciones',
       back: () => { set({ sel: null }); setTimeout(() => this.top(), 0); },
