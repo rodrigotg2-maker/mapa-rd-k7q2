@@ -382,6 +382,8 @@ class Component extends DCLogic {
       let main = null;
       const bandeja = ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal);
       const verAviso = () => { if (it.enlace) this.abrir(it.enlace); else this.toast('Este aviso no trae enlace.'); };
+      const kitAbierta = !!S.open['kitAbierta:' + it.id];
+      const abrirKit = () => { verAviso(); if (it.enlace) set({ open: { ...this.state.open, ['kitAbierta:' + it.id]: true } }); };   // abrir la oferta deja el botón de abajo en «Ya postulé»
       const descartar = bandeja ? () => set({ sheet: { k: 'desc', id: it.id }, motivo: null }) : () => { if (this.decidirV3(it, 'cancelar')) { set({ sel: nextAfter(it.id) }); this.toast('Cancelación enviada: toca Submit en GitHub.'); } };
       if (it.sinRef) N('block', 'Falta ref: este aviso no se puede decidir desde la app.', RED);
       if (prep) N('notifications', 'Te aviso por Telegram cuando esté listo.', GR);
@@ -391,7 +393,8 @@ class Component extends DCLogic {
       } else if (aviso) main = { t: 'Ver aviso original', icon: 'open_in_new', sec: true, on: !!it.enlace, act: verAviso };
       else if (kit) {
         if (nErr) N('block', 'Corrige lo marcado en rojo antes de copiarlo.', RED);
-        main = { t: 'Ya postulé', icon: 'check', on: !it.sinRef, act: () => { if (this.decidirV3(it, 'postule')) { const E2 = { ...this.state.edits }; delete E2[it.id]; this.setEdits(E2); set({ sel: nextAfter(it.id) }); this.toast('Marqué «Ya postulé»: toca Submit en GitHub.'); scrollTop(); } } };
+        if (it.enlace && !kitAbierta) main = { t: 'Postular', icon: 'open_in_new', on: !it.sinRef, act: () => { abrirKit(); this.toast('Copia cada campo y pégalo en ' + it.portal + '. Al terminar, vuelve y toca «Ya postulé».'); } };
+        else main = { t: 'Ya postulé', icon: 'check', on: !it.sinRef, act: () => { if (this.decidirV3(it, 'postule')) { const E2 = { ...this.state.edits }; delete E2[it.id]; this.setEdits(E2); set({ sel: nextAfter(it.id) }); this.toast('Marqué «Ya postulé»: toca Submit en GitHub.'); scrollTop(); } } };
       } else {
         if (over) N('block', 'Tu edición es muy larga: acórtala o usa /edito en el bot.', RED);
         else if (nErr) N('block', 'Corrige ' + (nErr > 1 ? nErr + ' campos marcados' : 'el campo marcado') + ' en rojo.', RED);
@@ -417,7 +420,7 @@ class Component extends DCLogic {
         canEdito: !!it.ref && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal) && full, openEdito: () => set({ sheet: { k: 'edit', id: it.id } }),
         canKitTg: kit && !it.sinRef && st !== 'kit_enviado' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal), pedirKit: () => this.openAprobar(it),
         kit, kitBanner: st === 'kit_enviado' ? 'Este portal pide tu RUT: termina allá. Tu kit: 2 minutos.' : 'Este portal no permite postular en automático. Tu kit: 2 minutos.',
-        abrirTxt: it.portal === 'LinkedIn' ? 'Abrir en la app de LinkedIn' : 'Abrir la oferta en ' + it.portal, abrirOferta: verAviso, cv: cvQ ? cvQ.v : '',
+        abrirTxt: it.portal === 'LinkedIn' ? 'Abrir en la app de LinkedIn' : 'Abrir la oferta en ' + it.portal, abrirOferta: kit ? abrirKit : verAviso, cv: cvQ ? cvQ.v : '',
         full, msgTit: kit ? '3 · Copia tu mensaje' : 'Mensaje', formTit: kit ? '4 · Tus respuestas' : 'Formulario del portal', formSub: kit ? 'Cópialas una a una en el portal.' : nPreg + ' preguntas, en el orden del portal',
         M: { val: msgVal, onText: e => this.setMsg(it, e.target.value), changed: msgChanged, reset: () => this.setMsg(it, it.msg), err: msgErr || '', hasErr: !!msgErr, bd: msgErr ? '#B3263A' : '#DCE2EA',
           cnt: msgVal.length.toLocaleString('es-CL') + ' / 2.000', cntFg: msgVal.length > 2000 ? '#B3263A' : msgVal.length > 1700 ? '#C0680E' : '#5A6472',
