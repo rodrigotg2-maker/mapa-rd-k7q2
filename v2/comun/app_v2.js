@@ -90,7 +90,7 @@
 
   /* ===== portales ===== */
   var NOMBRES = { getonboard: 'Get on Board', laborum: 'Laborum', linkedin: 'LinkedIn', linkedinpublico: 'LinkedIn', indeed: 'Indeed', indeedconector: 'Indeed',
-    trabajando: 'Trabajando', computrabajo: 'Computrabajo', chiletrabajos: 'Chiletrabajos', bne: 'BNE', empleospublicos: 'Empleos Públicos' };
+    trabajando: 'Trabajando', computrabajo: 'Computrabajo', workana: 'Workana', chiletrabajos: 'Chiletrabajos', bne: 'BNE', empleospublicos: 'Empleos Públicos' };
   var SIN_POSTULADOR = { empleospublicos: 1, bne: 1 };
   function clavePortal(p) { return txt(p).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, ''); }
   function nombrePortal(p) { var k = clavePortal(p); return NOMBRES[k] || (txt(p) ? txt(p).charAt(0).toUpperCase() + txt(p).slice(1) : ''); }
@@ -289,7 +289,7 @@
     var portales = fuentes.filter(function (f) { return f && typeof f === 'object'; }).map(function (f) {
       var key = clavePortal(f.fuente), est = ['ok', 'pausada', 'bloqueada', 'error', 'sin_correr'].indexOf(f.estado) >= 0 ? f.estado : 'error';
       var info = portInfo[key.replace(/publico$|conector$/, '')] || portInfo[key] || null;
-      var modo = SIN_POSTULADOR[key] ? 'Solo aviso' : (info && info.asistido === true) || ['linkedin', 'linkedinpublico', 'indeed', 'indeedconector', 'trabajando', 'laborum', 'computrabajo'].indexOf(key) >= 0 ? 'Asistido' : 'En prueba';
+      var modo = SIN_POSTULADOR[key] ? 'Solo aviso' : (info && info.asistido === true) || ['linkedin', 'linkedinpublico', 'indeed', 'indeedconector', 'trabajando', 'laborum', 'computrabajo', 'workana'].indexOf(key) >= 0 ? 'Asistido' : 'En prueba';
       var hasta = f.pausa_hasta ? (diasEntre(f.pausa_hasta, hoy) === 0 ? hora(f.pausa_hasta) : fechaHora(f.pausa_hasta, hoy)) : '';
       return { n: nombrePortal(f.fuente), m: modo, h: f.ultima_corrida ? (diasEntre(f.ultima_corrida, hoy) === 0 ? hora(f.ultima_corrida) : fechaHora(f.ultima_corrida, hoy)) : 'nunca',
         l: num(f.leidos) || 0, nu: num(f.nuevos) || 0, est: est, hasta: hasta, motivo: txt(f.motivo), sub: f.modo === 'conector' ? 'Conector oficial' : f.modo === 'anonima' ? 'Búsqueda sin cuenta' : '' };
