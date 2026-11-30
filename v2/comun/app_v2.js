@@ -316,7 +316,7 @@
   /* ===== métodos compartidos por las dos pantallas (se copian al componente con AppV2.mezclar(this)) ===== */
   var PLACEHOLDER = /\[(?:CONFIRMAR|URL_LINKEDIN|TEL[ÉE]FONO|CORREO|PHONE|EMAIL|LINKEDIN_URL)\]/i;
   var VISTA_HORAS = 12;
-  var LS = { marcas: 'postV2:marcas', tab: 'postV2:tab', borrador: 'postV2:borrador', sel: 'postV2:sel', kit: 'postV2:kit', scroll: 'postV2:scroll' };
+  var LS = { marcas: 'postV2:marcas', tab: 'postV2:tab', borrador: 'postV2:borrador', sel: 'postV2:sel', scroll: 'postV2:scroll' };
   var METODOS = {
     EDIT: ['text', 'area', 'opts'],
     TOT: 2500,
@@ -331,16 +331,11 @@
       return h < f[0] || h >= f[1];
     },
     persist: function (k, v) { lsSet(LS[k] || ('postV2:' + k), typeof v === 'string' ? v : JSON.stringify(v)); },
-    /* Vista que sobrevive a una recarga (caso 30/11: en el celular, volver desde el portal recarga la página y se perdía la oferta abierta,
-       el botón «Ya postulé» y dónde ibas). Solo ids de avisos y una posición: nada de lo escrito (eso va cifrado en el borrador). */
+    /* Vista que sobrevive a una recarga (caso 30/11: en el celular, volver desde el portal recarga la página y se perdía la oferta abierta
+       y dónde ibas). Solo ids de avisos y una posición: nada de lo escrito (eso va cifrado en el borrador). */
     recordarVista: function () {                // se llama en cada actualización; compara con lo último guardado (el envoltorio no entrega el estado anterior)
       var S = this.state, sel = S.sel || '';
       if (this._vSel !== sel) { this._vSel = sel; lsSet(LS.sel, sel ? sel + '|' + Date.now() : ''); }    // con la hora: caduca en VISTA_HORAS
-      if (this._vOpen !== S.open) {
-        this._vOpen = S.open;
-        var k = {}; Object.keys(S.open || {}).forEach(function (x) { if (x.indexOf('kitAbierta:') === 0 && S.open[x]) k[x] = true; });
-        var t = JSON.stringify(k); if (this._vKit !== t) { this._vKit = t; lsSet(LS.kit, t); }
-      }
     },
     recordarScroll: function (y) {
       if (!this.state.priv || this._scrollIni) return;      // bloqueada o con la vuelta pendiente: no pisar la posición guardada
@@ -399,15 +394,13 @@
         edits[id] = e; if (bs[id]) save[id] = bs[id];
         if (self.changes(it, edits).n) recovered[id] = 1;
       });
-      var vivos = {}; (this._items || []).forEach(function (x) { vivos[x.id] = true; });
-      var open = {}; Object.keys(this.state.open || {}).forEach(function (k) { if (k.indexOf('kitAbierta:') !== 0 || vivos[k.slice(11)]) open[k] = self.state.open[k]; });   // poda ofertas que ya no están
-      this.setState({ priv: priv, edits: edits, save: save, recovered: recovered, err: null, open: open });
+      this.setState({ priv: priv, edits: edits, save: save, recovered: recovered, err: null });
       if (Object.keys(recovered).length) this.toast('Recuperé tus cambios sin enviar');
       if (JSON.stringify(Object.keys(be).sort()) !== JSON.stringify(Object.keys(edits).sort())) this.guardarBorrador(edits, save);
     },
     olvidar: function () {
       olvidarClave(); this._raw = null; this._model = null; this._items = [];
-      clearTimeout(this._tsc); [LS.sel, LS.kit, LS.scroll].forEach(lsDel); this._vSel = ''; this._vKit = '{}'; this._vOpen = {}; this._scrollIni = null;
+      clearTimeout(this._tsc); [LS.sel, LS.scroll, 'postV2:kit'].forEach(lsDel); this._vSel = ''; this._scrollIni = null;
       this.setState({ priv: null, edits: {}, save: {}, recovered: {}, sel: null, sheet: null, phrase: '', err: null, busy: false, postUrl: null, open: {} });
     },
 
@@ -597,7 +590,6 @@
       var url = urlV3(it.ref, accion, motivo);
       if (!url) { this.toast('Este aviso no trae ref: no se puede decidir desde la app.'); return false; }
       if (!this.abrir(url)) return false;
-      if (this.state.open && this.state.open['kitAbierta:' + it.id]) { var o = Object.assign({}, this.state.open); delete o['kitAbierta:' + it.id]; this.setState({ open: o }); }
       if (accion === 'cancelar' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].indexOf(it.estadoReal) >= 0) this.quitarMarca(it);   // sigue por decidir: vuelve a «Formulario listo»
       else this.setMarca(it, accion, motivo ? { m: motivo } : null);
       return true;
@@ -622,11 +614,11 @@
     var marcas = {}, tab = lsGet(LS.tab) || 'bandeja';
     try { marcas = JSON.parse(lsGet(LS.marcas) || '{}') || {}; } catch (e) {}
     if (['hoy', 'mapa', 'bandeja', 'estado', 'busqueda'].indexOf(tab) < 0) tab = 'bandeja';
-    var crudo = (lsGet(LS.sel) || '').split('|'), sel = crudo[0] || null, t = Number(crudo[1] || 0), open = {}, scroll = null;
+    var crudo = (lsGet(LS.sel) || '').split('|'), sel = crudo[0] || null, t = Number(crudo[1] || 0), scroll = null;
     if (sel && (!/^[A-Za-z0-9._:-]{1,200}$/.test(sel) || !(t > 0) || Date.now() - t > VISTA_HORAS * 3600e3)) sel = null;   // una oferta abierta hace más de VISTA_HORAS ya no se reabre sola
-    try { var k = JSON.parse(lsGet(LS.kit) || '{}') || {}; Object.keys(k).forEach(function (x) { if (x.indexOf('kitAbierta:') === 0 && k[x] === true) open[x] = true; }); } catch (e) {}
+    lsDel('postV2:kit');                                   // la marca «aviso abierto» ya no existe (30/11: «Postular» y «Ya postulé» siempre a la vista)
     try { var sc = JSON.parse(lsGet(LS.scroll) || 'null'); if (sc && typeof sc.id === 'string' && sc.id === (sel || '') && typeof sc.y === 'number' && sc.y >= 0) scroll = { id: sc.id, y: sc.y }; } catch (e) {}
-    return { marcas: marcas, tab: tab, sel: sel, open: open, scroll: scroll };
+    return { marcas: marcas, tab: tab, sel: sel, scroll: scroll };
   }
 
   return { usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
