@@ -126,7 +126,7 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 
 <sc-if value="{{ R.showKitSteps }}">
 <div style="display:flex;gap:10px;align-items:flex-start;background:#F7F1E7;color:#5C4A26;border-radius:14px;padding:12px"><span style="font-family:'Material Symbols Rounded';font-size:21px;line-height:1.1;color:#8C6A2E">back_hand</span><span style="font-size:13.5px;font-weight:700;line-height:1.4">{{ R.kitBanner }}</span></div>
-<div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px"><span style="font-size:15px;font-weight:800">1 · Abre la oferta</span><button onClick="{{ R.abrirOferta }}" style="min-height:48px;border:0;border-radius:12px;background:#2C3E50;color:#fff;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">open_in_new</span>{{ R.abrirTxt }}</button></div>
+<div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px"><span style="font-size:15px;font-weight:800">1 · Abre la oferta</span><button onClick="{{ R.abrirOferta }}" style="min-height:48px;border:0;border-radius:12px;background:#2C3E50;color:#fff;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">open_in_new</span>{{ R.abrirTxt }}</button><sc-if value="{{ R.hasEnlace }}"><button onClick="{{ R.copiarEnlace }}" style="min-height:44px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">{{ R.copiarEnlaceIcon }}</span>{{ R.copiarEnlaceTxt }}</button><span style="font-size:12.5px;color:#5A6472;line-height:1.35">Pégalo en Chrome si prefieres ir y volver entre la app y el navegador.</span></sc-if></div>
 <sc-if value="{{ R.canKitTg }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px"><span style="font-size:15px;font-weight:800">¿Lo quieres en Telegram?</span><span style="font-size:13.5px;color:#3C4552;line-height:1.4">Pide el kit y te llega con el CV adjunto.</span><button onClick="{{ R.pedirKit }}" style="min-height:48px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">send</span>Pedir el kit por Telegram</button></div></sc-if>
 <div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px"><span style="font-size:15px;font-weight:800">2 · Adjunta este CV</span><div style="display:flex;gap:10px;align-items:center;background:#F6F8FB;border-radius:12px;padding:10px 12px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#B3263A">picture_as_pdf</span><div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis">{{ R.cv }}</span><span style="font-size:12px;color:#5A6472">El archivo te llega por Telegram</span></div></div></div>
 </sc-if>
@@ -228,6 +228,7 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <sc-if value="{{ reviewing }}"><div style="flex:none;z-index:15;background:rgba(255,255,255,.98);border-top:1px solid #DCE2EA;padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;box-shadow:0 -6px 18px rgba(20,30,50,.06)">
 <sc-if value="{{ R.hasNotes }}"><div style="display:flex;flex-direction:column;gap:4px"><sc-for list="{{ R.notes }}" as="n"><div style="display:flex;gap:6px;align-items:flex-start;font-size:12.5px;font-weight:700;line-height:1.35;color:{{ n.fg }}"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1.1;flex:none">{{ n.icon }}</span>{{ n.t }}</div></sc-for></div></sc-if>
 <sc-if value="{{ R.hasCnt }}"><div style="display:flex;justify-content:flex-end;font-size:12px;font-weight:600;color:{{ R.cntFg }};font-variant-numeric:tabular-nums">{{ R.cntTxt }}</div></sc-if>
+<sc-if value="{{ R.hasPre }}"><button onClick="{{ R.pre.act }}" style="min-height:52px;border:1.5px solid #2C3E50;border-radius:14px;background:#2C3E50;color:#fff;font-size:15.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;transition-property:transform;transition-duration:.12s" style-active="transform:scale(.98)"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">{{ R.pre.icon }}</span>{{ R.pre.t }}</button></sc-if>
 <div style="display:grid;grid-template-columns:{{ R.cols }};gap:8px">
 <button onClick="{{ R.sec.act }}" style="min-height:52px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">{{ R.sec.t }}</button>
 <sc-if value="{{ R.hasMain }}"><button onClick="{{ R.main.act }}" disabled="{{ R.main.off }}" style="min-height:52px;border:1.5px solid {{ R.main.bd }};border-radius:14px;background:{{ R.main.bg }};color:{{ R.main.fg }};font-size:15.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:{{ R.main.cur }};transition-property:transform,background-color;transition-duration:.12s,.2s" style-active="transform:scale(.98)"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">{{ R.main.icon }}</span>{{ R.main.t }}</button></sc-if>
@@ -293,7 +294,7 @@ class Component extends DCLogic {
   componentDidMount() {
     const ini = AppV2.leerMarcasYTab();
     this._scrollIni = ini.scroll; this._vSel = ini.sel || '';   // la oferta guardada conserva su hora: caduca 12 h después de abrirla, no de recargar
-    this.setState({ marcas: ini.marcas, tab: ini.tab, sel: ini.sel, open: { ...this.state.open, ...ini.open } }, () => this.cargar());
+    this.setState({ marcas: ini.marcas, tab: ini.tab, sel: ini.sel }, () => this.cargar());
     this._iv = setInterval(() => this.setState(s => ({ tick: s.tick + 1 })), 30000);
   }
   componentWillUnmount() { clearInterval(this._iv); clearTimeout(this._tt); clearTimeout(this._tb); }
@@ -386,14 +387,8 @@ class Component extends DCLogic {
       const notes = [], N = (icon, t, fg) => notes.push({ icon, t, fg });
       const RED = '#B3263A', ORG = '#8A4B0B', GR = '#5A6472';
       const bandeja = ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal);
-      let main = null, sec = bandeja ? { t: 'Descartar', act: () => askDesc(it.id) } : { t: 'Cancelar', act: () => { if (this.decidirV3(it, 'cancelar')) { set({ sel: null }); this.toast('Cancelación enviada: toca Submit en GitHub.'); } } };
+      let main = null, pre = null, sec = bandeja ? { t: 'Descartar', act: () => askDesc(it.id) } : { t: 'Cancelar', act: () => { if (this.decidirV3(it, 'cancelar')) { set({ sel: null }); this.toast('Cancelación enviada: toca Submit en GitHub.'); } } };
       const verAviso = () => { if (it.enlace) this.abrir(it.enlace); else this.toast('Este aviso no trae enlace.'); };
-      const kitAbierta = !!S.open['kitAbierta:' + it.id];
-      const abrirKit = () => {   // abrir la oferta deja el botón de abajo en «Ya postulé»; si el navegador la bloqueó, sigue en «Postular»
-        if (!it.enlace) { verAviso(); return false; }
-        if (!this.abrir(it.enlace)) return false;
-        set({ open: { ...this.state.open, ['kitAbierta:' + it.id]: true } }); return true;
-      };
       if (it.sinRef) N('block', 'Falta ref: este aviso no se puede decidir desde la app.', RED);
       if (prep) N('notifications', 'Te aviso por Telegram cuando esté listo.', GR);
       else if (aviso && it.aprobable && !it.sinRef) {
@@ -402,8 +397,9 @@ class Component extends DCLogic {
       } else if (aviso) main = { t: 'Ver aviso original', icon: 'open_in_new', sec: true, on: !!it.enlace, act: verAviso };
       else if (kit) {
         if (nErr) N('block', 'Corrige lo marcado en rojo antes de copiarlo.', RED);
-        if (it.enlace && !kitAbierta) main = { t: 'Postular', icon: 'open_in_new', on: !it.sinRef, act: () => { if (abrirKit()) this.toast('Copia cada campo y pégalo en ' + it.portal + '. Al terminar, vuelve y toca «Ya postulé».'); } };
-        else main = { t: 'Ya postulé', icon: 'check', on: !it.sinRef, act: () => { if (this.decidirV3(it, 'postule')) { const E2 = { ...this.state.edits }; delete E2[it.id]; this.setEdits(E2); set({ sel: null }); this.toast('Marqué «Ya postulé»: toca Submit en GitHub.'); } } };
+        // pedido 30/11: «Postular» abre el aviso y «Ya postulé» lo confirma; los dos siempre a la vista
+        if (it.enlace) pre = { t: 'Postular', icon: 'open_in_new', act: () => { if (this.abrir(it.enlace)) this.toast('Pega lo copiado en ' + it.portal + '. Al terminar, vuelve y toca «Ya postulé».'); } };
+        main = { t: 'Ya postulé', icon: 'check', sec: !!it.enlace, on: !it.sinRef, act: () => { if (this.decidirV3(it, 'postule')) { const E2 = { ...this.state.edits }; delete E2[it.id]; this.setEdits(E2); set({ sel: null }); this.toast('Marqué «Ya postulé»: toca Submit en GitHub.'); } } };
       } else {
         if (over) N('block', 'Tu edición es muy larga: acórtala o usa /edito en el bot.', RED);
         else if (nErr) N('block', 'Corrige ' + (nErr > 1 ? nErr + ' campos marcados' : 'el campo marcado') + ' en rojo.', RED);
@@ -435,11 +431,11 @@ class Component extends DCLogic {
         canEdito: !!it.ref && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal) && full, openEdito: () => set({ sheet: { k: 'edit', id: it.id } }),
         canKitTg: kit && !it.sinRef && st !== 'kit_enviado' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal), pedirKit: () => this.openAprobar(it),
         kit, kitBanner: st === 'kit_enviado' ? 'Este portal pide tu RUT: termina allá. Tu kit: 2 minutos.' : 'Este portal no permite postular en automático. Tu kit: 2 minutos.',
-        abrirTxt: it.portal === 'LinkedIn' ? 'Abrir en la app de LinkedIn' : 'Abrir la oferta en ' + it.portal, abrirOferta: kit ? abrirKit : verAviso, cv: cvQ ? cvQ.v : '',
+        abrirTxt: it.portal === 'LinkedIn' ? 'Abrir en la app de LinkedIn' : 'Abrir la oferta en ' + it.portal, abrirOferta: verAviso, hasEnlace: kit && !!it.enlace, copiarEnlace: () => this.copy('enlace:' + it.id, it.enlace || ''), copiarEnlaceTxt: S.copied['enlace:' + it.id] ? 'Enlace copiado' : 'Copiar enlace', copiarEnlaceIcon: S.copied['enlace:' + it.id] ? 'check' : 'link', cv: cvQ ? cvQ.v : '',
         msgTit: kit ? '3 · Copia tu mensaje' : 'Mensaje', msgH: '170px',
         formTit: kit ? '4 · Tus respuestas' : 'Formulario del portal', formSub: kit ? 'Cópialas una a una en el portal.' : nPreg + ' preguntas, en el orden del portal',
         M: { ...msgRow, copy: () => this.copy(mk, msgVal), copyTxt: S.copied[mk] ? 'Copiado' : 'Copiar', copyIcon: S.copied[mk] ? 'check' : 'content_copy' },
-        rows, rowGroups, sum: [], notes, hasNotes: notes.length > 0, hasMain: !!main, main: mainS, sec, cols: main ? '1fr 2fr' : '1fr',
+        rows, rowGroups, sum: [], notes, hasNotes: notes.length > 0, hasMain: !!main, main: mainS, hasPre: !!pre, pre: pre || {}, sec, cols: main ? '1fr 2fr' : '1fr',
         hasCnt: full && !kit && ch.n > 0, cntTxt: 'Tu edición: ' + ch.len.toLocaleString('es-CL') + ' / ' + this.TOT.toLocaleString('es-CL') + ' caracteres', cntFg: over ? '#B3263A' : near ? '#C0680E' : '#8B95A3' };
     }
 
