@@ -62,10 +62,17 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px"><span style="font-size:18px;font-weight:800">{{ nRevTxt }}</span><span style="font-size:12.5px;color:#5A6472;white-space:nowrap">{{ busqTxt }}</span></div>
 <div style="display:flex;align-items:center;gap:8px;height:44px;background:#fff;border:1.5px solid #DCE2EA;border-radius:12px;padding:0 6px 0 12px"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:#8B95A3">search</span><input value="{{ q }}" onChange="{{ onQ }}" placeholder="Buscar cargo, empresa o portal" style="flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:14.5px;color:#1B2430"><sc-if value="{{ hasQ }}"><button onClick="{{ clearQ }}" aria-label="Borrar búsqueda" style="width:36px;height:36px;border:0;background:transparent;color:#8B95A3;font-family:'Material Symbols Rounded';font-size:20px;line-height:1;cursor:pointer">close</button></sc-if></div>
 <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#fff;border-radius:12px;padding:4px"><sc-for list="{{ fils }}" as="f" hint-placeholder-count="3"><button onClick="{{ f.pick }}" style="min-height:38px;border:0;border-radius:9px;background:{{ f.bg }};color:{{ f.fg }};font-size:13.5px;font-weight:700;cursor:pointer;transition:background-color .15s">{{ f.t }}</button></sc-for></div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;padding:0 2px"><button onClick="{{ togF }}" style="min-height:44px;display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:12px;border:1.5px solid #DCE2EA;background:#fff;color:#1B2430;font-size:14px;font-weight:700;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">{{ fIcon }}</span>Filtros<sc-if value="{{ fHayBadge }}"><span style="min-width:20px;height:20px;box-sizing:border-box;border-radius:10px;background:#2C3E50;color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;padding:0 5px">{{ fBadge }}</span></sc-if></button><span style="flex:1;min-width:max-content;font-size:13px;font-weight:700;color:#3C4552;text-align:right;white-space:nowrap">{{ contTxt }}</span><sc-if value="{{ fHay }}"><button onClick="{{ fLimpiar }}" style="min-height:44px;padding:0 8px;border:0;background:transparent;color:#B3263A;font-size:13.5px;font-weight:700;cursor:pointer;white-space:nowrap">Limpiar filtros</button></sc-if></div>
+<sc-if value="{{ fOpen }}"><div style="background:#fff;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:14px;max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch">
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12.5px;font-weight:800;color:#5A6472">Portal</span><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ fPortales }}" as="c" hint-placeholder-count="3"><button onClick="{{ c.pick }}" aria-pressed="{{ c.ap }}" style="min-height:44px;padding:0 14px;border-radius:11px;border:1.5px solid {{ c.bd }};background:{{ c.bg }};color:{{ c.fg }};font-size:14px;font-weight:700;cursor:pointer;transition-property:background-color,color,border-color;transition-duration:.15s">{{ c.t }}</button></sc-for></div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12.5px;font-weight:800;color:#5A6472">Modalidad</span><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ fMods }}" as="c" hint-placeholder-count="3"><button onClick="{{ c.pick }}" aria-pressed="{{ c.ap }}" style="min-height:44px;padding:0 14px;border-radius:11px;border:1.5px solid {{ c.bd }};background:{{ c.bg }};color:{{ c.fg }};font-size:14px;font-weight:700;cursor:pointer;transition-property:background-color,color,border-color;transition-duration:.15s">{{ c.t }}</button></sc-for></div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12.5px;font-weight:800;color:#5A6472">Ubicación</span><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ fRegs }}" as="c" hint-placeholder-count="3"><button onClick="{{ c.pick }}" aria-pressed="{{ c.ap }}" style="min-height:44px;padding:0 14px;border-radius:11px;border:1.5px solid {{ c.bd }};background:{{ c.bg }};color:{{ c.fg }};font-size:14px;font-weight:700;cursor:pointer;transition-property:background-color,color,border-color;transition-duration:.15s">{{ c.t }}</button></sc-for></div></div>
+<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12.5px;font-weight:800;color:#5A6472">Puntaje mínimo</span><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ fPts }}" as="c" hint-placeholder-count="3"><button onClick="{{ c.pick }}" aria-pressed="{{ c.ap }}" style="min-height:44px;padding:0 14px;border-radius:11px;border:1.5px solid {{ c.bd }};background:{{ c.bg }};color:{{ c.fg }};font-size:14px;font-weight:700;cursor:pointer;transition-property:background-color,color,border-color;transition-duration:.15s">{{ c.t }}</button></sc-for></div></div>
+</div></sc-if>
 </div>
 
 <sc-if value="{{ vacio }}"><div style="background:#fff;border-radius:16px;padding:16px;display:flex;gap:10px;align-items:flex-start"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1.1;color:#2E8B57">done_all</span><span style="font-size:14px;line-height:1.45;color:#3C4552">{{ vacioTxt }}</span></div></sc-if>
-<sc-if value="{{ sinRes }}"><div style="background:#fff;border-radius:16px;padding:14px 16px;font-size:14px;color:#3C4552">Nada coincide con «{{ q }}».</div></sc-if>
+<sc-if value="{{ sinRes }}"><div style="background:#fff;border-radius:16px;padding:14px 16px;font-size:14px;color:#3C4552">Nada coincide con la búsqueda y los filtros.</div></sc-if>
 
 <sc-for list="{{ cards }}" as="c" hint-placeholder-count="4">
 <button onClick="{{ c.open }}" style="width:100%;text-align:left;background:#fff;border:{{ c.bd }};border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;cursor:pointer;color:#1B2430;transition-property:transform,border-color;transition-duration:.12s,.2s" style-active="transform:scale(.99)">
@@ -319,7 +326,8 @@ class Component extends DCLogic {
     const REV = ['preparado', 'preparando', 'solo_aviso', 'en_revision_portal', 'no_aplicada', 'kit_enviado'];
     const q = S.q.trim().toLowerCase();
     const revAll = all.filter(x => x.it.rev !== false && REV.includes(x.st)).sort((a, b) => (b.it.pts || 0) - (a.it.pts || 0));
-    const rev = revAll.filter(x => (S.fil === 'todas' || x.it.modo === S.fil) && (!q || (x.it.cargo + ' ' + x.it.empresa + ' ' + x.it.portal + ' ' + x.it.razones.join(' ')).toLowerCase().includes(q)));
+    const FIL = this.filtrosAct();
+    const rev = revAll.filter(x => (S.fil === 'todas' || x.it.modo === S.fil) && AppV2.pasaFiltros(x.it, FIL) && (!q || (x.it.cargo + ' ' + x.it.empresa + ' ' + x.it.portal + ' ' + x.it.razones.join(' ')).toLowerCase().includes(q)));
     let selId = S.sel && revAll.some(x => x.it.id === S.sel) ? S.sel : null;
     if (wide && !selId && rev.length) selId = rev[0].it.id;
     const isB = S.tab === 'bandeja', narrowRev = !wide && isB && !!selId;
@@ -389,7 +397,7 @@ class Component extends DCLogic {
       const RED = '#B3263A', ORG = '#8A4B0B', GR = '#5A6472';
       let main = null, pre = null;
       const bandeja = ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].includes(it.estadoReal);
-      const verAviso = () => { if (it.enlace) this.abrir(it.enlace); else this.toast('Este aviso no trae enlace.'); };
+      const verAviso = () => { if (it.enlace) (it.portal === 'LinkedIn' ? this.abrir(it.enlace) : this.abrirAviso(it.enlace)); else this.toast('Este aviso no trae enlace.'); };
       const descartar = bandeja ? () => set({ sheet: { k: 'desc', id: it.id }, motivo: null }) : () => { if (this.decidirV3(it, 'cancelar')) { set({ sel: nextAfter(it.id) }); this.toast('Cancelación enviada: toca Submit en GitHub.'); } };
       if (it.sinRef) N('block', 'Falta ref: este aviso no se puede decidir desde la app.', RED);
       if (prep) N('notifications', 'Te aviso por Telegram cuando esté listo.', GR);
@@ -400,7 +408,7 @@ class Component extends DCLogic {
       else if (kit) {
         if (nErr) N('block', 'Corrige lo marcado en rojo antes de copiarlo.', RED);
         // pedido 30/11: «Postular» abre el aviso y «Ya postulé» lo confirma; los dos siempre a la vista
-        if (it.enlace) pre = { t: 'Postular', icon: 'open_in_new', act: () => { if (this.abrir(it.enlace)) this.toast('Pega lo copiado en ' + it.portal + '. Al terminar, vuelve y toca «Ya postulé».'); } };
+        if (it.enlace) pre = { t: 'Postular', icon: 'open_in_new', act: () => { this.abrirAviso(it.enlace, 'Pega lo copiado en ' + it.portal + '. Al terminar, vuelve y toca «Ya postulé».'); } };
         main = { t: 'Ya postulé', icon: 'check', sec: !!it.enlace, on: !it.sinRef, act: () => { if (this.decidirV3(it, 'postule')) { const E2 = { ...this.state.edits }; delete E2[it.id]; this.setEdits(E2); set({ sel: nextAfter(it.id) }); this.toast('Marqué «Ya postulé»: toca Submit en GitHub.'); scrollTop(); } } };
       } else {
         if (over) N('block', 'Tu edición es muy larga: acórtala o usa /edito en el bot.', RED);
@@ -501,6 +509,7 @@ class Component extends DCLogic {
       legacyHref: '../../web.html',
       nRevTxt: revAll.length === 1 ? '1 oferta para revisar' : revAll.length + ' ofertas para revisar', busqTxt: bus ? 'Última búsqueda ' + bus : '', vacioTxt: 'No hay ofertas por revisar.',
       showList: !narrowRev, showReview: (wide && isB) || narrowRev, hasSel: !!selId, noSel: !selId,
+      ...this.filtrosVals(revAll, rev.length),
       q: S.q, hasQ: !!S.q, onQ: e => set({ q: e.target.value }), clearQ: () => set({ q: '' }),
       fils: [['todas', 'Todas'], ['auto', 'Automáticas'], ['asist', 'Asistidas']].map(([k, t]) => ({ t, bg: S.fil === k ? '#2C3E50' : 'transparent', fg: S.fil === k ? '#fff' : '#3C4552', pick: () => set({ fil: k }) })),
       cards, vacio: revAll.length === 0, sinRes: revAll.length > 0 && rev.length === 0, aprob, hasAprob: aprob.length > 0, hechas, hasHechas: hechas.length > 0,
