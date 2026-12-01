@@ -238,7 +238,8 @@
   function comoResponder(escalon, hayPreguntas) {
     var CAP = 'Saca una captura y usa «Responder captura».';
     if (escalon === 'propuesta') return null;
-    if (escalon === 3) return [ 'Abre el aviso en Safari y usa el Atajo «Rellenar postulación».', hayPreguntas ? 'Si algo no se llena, usa «Preparar Toque posterior».' : 'Si el portal no deja rellenar, ' + CAP.charAt(0).toLowerCase() + CAP.slice(1) ];
+    /* 01/12/2026: el Atajo también adjunta el CV de la oferta (F-015) y vale en Indeed web y en la página de la empresa. */
+    if (escalon === 3) return [ 'Abre el aviso en Safari y usa el Atajo «Rellenar postulación»: llena las preguntas y adjunta tu CV.', 'Si algo no se llena, ' + CAP.charAt(0).toLowerCase() + CAP.slice(1) ];
     if (escalon === 2) return [ 'Abre el aviso en Chrome y toca el marcador «Leer preguntas»: vuelves aquí con las respuestas.', 'Después, en el aviso, toca el marcador «Rellenar».' ];
     if (hayPreguntas) return [ 'Usa el Toque posterior: cada doble toque copia la siguiente respuesta.', 'Toca «Preparar Toque posterior» antes de empezar.' ];
     return [CAP, ''];
@@ -292,6 +293,11 @@
   function esquemaChrome(url) {
     var m = /^(https?):\/\/(\S+)$/i.exec(txt(url).trim());
     return m ? (m[1].toLowerCase() === 'https' ? 'googlechromes://' : 'googlechrome://') + m[2] : '';
+  }
+  /** Safari en iOS 17+: x-safari-https:// abre la URL en Safari aunque la app esté instalada en la pantalla de inicio. '' si no es http(s). */
+  function esquemaSafari(url) {
+    var m = /^(https?):\/\/(\S+)$/i.exec(txt(url).trim());
+    return m ? 'x-safari-' + m[1].toLowerCase() + '://' + m[2] : '';
   }
   /** iPhone/iPad (también el iPad que se anuncia como Mac, con pantalla táctil) que no está ya dentro de Chrome. */
   function iosSinChrome(ua, toques) {
@@ -721,6 +727,27 @@
           marcar();
           try { if (doc && doc.removeEventListener) { doc.removeEventListener('visibilitychange', marcar); raiz.removeEventListener && raiz.removeEventListener('pagehide', marcar); } } catch (e) {}
           if (!seOculto) self.toast('No se abrió Chrome.', function () { self.abrir(url); }, 'Abrir aquí');
+          else if (exito) self.toast(exito);
+        }, 1500);
+        return true;
+      }
+      var ok = this.abrir(url);
+      if (ok && exito) this.toast(exito);
+      return ok;
+    },
+    /** Abre el aviso en Safari (portales del Atajo «Rellenar postulación», escalón 3; 01/12/2026). En iPhone usa x-safari-https:// para salir de la app;
+     *  si Safari no se abrió en ~1,5 s, ofrece «Abrir aquí» (enlace normal). En cualquier otro equipo, igual que `abrir`. */
+    abrirSafari: function (url, exito) {
+      var self = this, nav = raiz.navigator || {}, sf = esquemaSafari(url), ua = txt(nav.userAgent);
+      if (sf && (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && Number(nav.maxTouchPoints) > 1))) {
+        var doc = raiz.document, seOculto = false;
+        var marcar = function () { if (!doc || doc.visibilityState === 'hidden') seOculto = true; };
+        try { if (doc && doc.addEventListener) { doc.addEventListener('visibilitychange', marcar); raiz.addEventListener && raiz.addEventListener('pagehide', marcar); } } catch (e) {}
+        try { raiz.open(sf, '_self'); } catch (e) { return this.abrir(url); }
+        setTimeout(function () {
+          marcar();
+          try { if (doc && doc.removeEventListener) { doc.removeEventListener('visibilitychange', marcar); raiz.removeEventListener && raiz.removeEventListener('pagehide', marcar); } } catch (e) {}
+          if (!seOculto) self.toast('No se abrió Safari.', function () { self.abrir(url); }, 'Abrir aquí');
           else if (exito) self.toast(exito);
         }, 1500);
         return true;
@@ -1173,7 +1200,7 @@
     return { marcas: marcas, tab: tab, sel: sel, scroll: scroll };
   }
 
-  return { escalonOk: escalonOk, preguntasRealesDe: preguntasRealesDe, atajoDe: atajoDe, marcadorDeHash: marcadorDeHash, comoResponder: comoResponder, esquemaChrome: esquemaChrome, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
+  return { escalonOk: escalonOk, preguntasRealesDe: preguntasRealesDe, atajoDe: atajoDe, marcadorDeHash: marcadorDeHash, comoResponder: comoResponder, esquemaChrome: esquemaChrome, esquemaSafari: esquemaSafari, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
     abrir: abrir, largoFrase: largoFrase, claveGuardada: claveGuardada, guardarClave: guardarClave, olvidarClave: olvidarClave, cifrarBorrador: cifrarBorrador,
     descifrarBorrador: descifrarBorrador, urlV3: urlV3, tokenOk: tokenOk, guardarToken: guardarToken, leerToken: leerToken, issueDeUrl: issueDeUrl, crearIssue: crearIssue,
     issueReporte: issueReporte, reporteDe: reporteDe, abrirCV: abrirCV, CATEGORIAS: CATEGORIAS, MAX_REPORTE: MAX_REPORTE, API_ISSUES: API_ISSUES, LS_TOKEN: LS_TOKEN, esIOS: esIOS, entregarArchivo: entregarArchivo, cifrarTexto: cifrarTexto, descifrarTexto: descifrarTexto, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, filaDeCampo: filaDeCampo, sinPregunta: sinPregunta, enPrueba: enPrueba, montoOk: montoOk,
