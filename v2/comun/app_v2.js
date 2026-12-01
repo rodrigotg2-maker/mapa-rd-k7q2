@@ -188,7 +188,7 @@
     { k: 'mleer', f: 'marcador_leer.txt', t: 'Marcador «Leer preguntas» (Chrome)', d: 'Abre esta app con las preguntas del aviso.' },
     { k: 'mrell', f: 'marcador_rellenar.txt', t: 'Marcador «Rellenar» (Chrome)', d: 'Rellena con lo último que copiaste desde aquí.' }];
   var ID_OFERTA = /^[A-Za-z0-9_.:-]{1,60}$/;
-  var FUENTES_PR = { contacto: 'Tu dato de contacto', banco: 'Tus respuestas guardadas', regla: 'Regla fija', agente: 'Redactada por el agente' };
+  var FUENTES_PR = { contacto: 'Tu dato de contacto', renta: 'Calculada para este cargo', banco: 'Tus respuestas guardadas', regla: 'Regla fija', agente: 'Redactada por el agente' };
   function escalonOk(e) { return e === 'propuesta' ? 'propuesta' : (e === 0 || e === 1 || e === 2 || e === 3) ? e : 0; }
   /** Las preguntas reales de un aviso (lo que dejó el servidor) con su respuesta lista: {generado, items:[{id, etiqueta, respuesta, ok, fuente, motivo}]} o null. */
   function preguntasRealesDe(p) {
