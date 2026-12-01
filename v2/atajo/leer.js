@@ -7,7 +7,8 @@
 var AT = (function () {
   var TIPOS_OMITIDOS = { password: 1, file: 1, hidden: 1, submit: 1, button: 1, reset: 1, image: 1, search: 1, range: 1, color: 1 };
   var NOMBRES_OMITIDOS = /^(q|s|query|search|keyword|keywords|buscar|busqueda|login|usuario|username|user|password|pass|passwd|contrasena|clave)$/;
-  var SOLO_COPIAR = /(^|\.)(linkedin\.com|lnkd\.in|indeed\.[a-z.]+)$/;
+  /* F-014 (01/12/2026): Indeed web sí se rellena; LinkedIn nunca */
+  var SOLO_COPIAR = /(^|\.)(linkedin\.com|lnkd\.in)$/;
   var MAX_PREGUNTAS = 40;
 
   function norm(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
