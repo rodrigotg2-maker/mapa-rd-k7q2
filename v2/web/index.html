@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com/react@18.3.1/ https://unpkg.com/react-dom@18.3.1/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://unpkg.com/react@18.3.1/ https://unpkg.com/react-dom@18.3.1/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self';">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mis postulaciones</title>
 <script src="../../datos_mapa.js"></script>
@@ -42,6 +42,7 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <sc-if value="{{ wide }}"><div style="display:flex;gap:4px;background:rgba(255,255,255,.06);border-radius:12px;padding:4px">
 <sc-for list="{{ tabs }}" as="tb" hint-placeholder-count="5"><button onClick="{{ tb.pick }}" style="height:36px;padding:0 12px;border:0;border-radius:9px;background:{{ tb.hbg }};color:{{ tb.hfg }};font-size:13.5px;font-weight:700;display:flex;gap:6px;align-items:center;cursor:pointer;transition:background-color .15s"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">{{ tb.icon }}</span>{{ tb.label }}<sc-if value="{{ tb.badge }}"><span style="min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:{{ tb.bBg }};color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center">{{ tb.n }}</span></sc-if></button></sc-for>
 </div></sc-if>
+<button onClick="{{ openTok }}" aria-label="Ajustes" style="width:44px;height:44px;flex:none;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#D8BE8A;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:'Material Symbols Rounded';font-size:22px;line-height:1">{{ ajIcon }}</button>
 <button onClick="{{ lockNow }}" aria-label="Bloquear" style="width:44px;height:44px;flex:none;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#D8BE8A;display:flex;align-items:center;justify-content:center;cursor:pointer;font-family:'Material Symbols Rounded';font-size:22px;line-height:1" style-active="transform:scale(.94)">lock</button>
 </div>
 
@@ -118,6 +119,7 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-.01em;text-wrap:balance">{{ R.cargo }}</span><span style="font-size:14px;color:#5A6472">{{ R.empresa }} · {{ R.portal }}</span></div>
 <button onClick="{{ R.verAviso }}" style="align-self:flex-start;display:flex;gap:6px;align-items:center;min-height:36px;padding:0;border:0;background:transparent;color:#2378B5;font-size:14px;font-weight:700;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">open_in_new</span>Ver aviso original</button>
 <sc-if value="{{ R.canEdito }}"><button onClick="{{ R.openEdito }}" style="align-self:flex-start;display:flex;gap:6px;align-items:center;min-height:36px;padding:0;border:0;background:transparent;color:#2378B5;font-size:14px;font-weight:700;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">edit</span>Pedir un cambio con /edito</button></sc-if>
+<sc-if value="{{ R.canReportar }}"><button onClick="{{ R.reportar }}" style="align-self:flex-start;display:flex;gap:6px;align-items:center;min-height:36px;padding:0;border:0;background:transparent;color:#2378B5;font-size:14px;font-weight:700;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">flag</span>Reportar problema</button></sc-if>
 </div>
 
 <div style="background:#fff;border-radius:18px;overflow:hidden">
@@ -144,7 +146,7 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <div style="display:flex;gap:10px;align-items:flex-start;background:#F7F1E7;color:#5C4A26;border-radius:14px;padding:12px"><span style="font-family:'Material Symbols Rounded';font-size:21px;line-height:1.1;color:#8C6A2E">back_hand</span><span style="font-size:13.5px;font-weight:700;line-height:1.4">{{ R.kitBanner }}</span></div>
 <div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px"><span style="font-size:15px;font-weight:800">1 · Abre la oferta</span><button onClick="{{ R.abrirOferta }}" style="min-height:48px;border:0;border-radius:12px;background:#2C3E50;color:#fff;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">open_in_new</span>{{ R.abrirTxt }}</button><sc-if value="{{ R.hasEnlace }}"><button onClick="{{ R.copiarEnlace }}" style="min-height:44px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">{{ R.copiarEnlaceIcon }}</span>{{ R.copiarEnlaceTxt }}</button><span style="font-size:12.5px;color:#5A6472;line-height:1.35">Pégalo en Chrome si prefieres ir y volver entre la app y el navegador.</span></sc-if></div>
 <sc-if value="{{ R.canKitTg }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px"><span style="font-size:15px;font-weight:800">¿Lo quieres en Telegram?</span><span style="font-size:13.5px;color:#3C4552;line-height:1.4">Pide el kit y te llega con el CV adjunto.</span><button onClick="{{ R.pedirKit }}" style="min-height:48px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">send</span>Pedir el kit por Telegram</button></div></sc-if>
-<div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px"><span style="font-size:15px;font-weight:800">2 · Adjunta este CV</span><div style="display:flex;gap:10px;align-items:center;background:#F6F8FB;border-radius:12px;padding:10px 12px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#B3263A">picture_as_pdf</span><div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis">{{ R.cv }}</span><span style="font-size:12px;color:#5A6472">El archivo te llega por Telegram</span></div></div></div>
+<div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px"><span style="font-size:15px;font-weight:800">2 · Adjunta este CV</span><div style="display:flex;gap:10px;align-items:center;background:#F6F8FB;border-radius:12px;padding:10px 12px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#B3263A">picture_as_pdf</span><div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis">{{ R.cv }}</span><span style="font-size:12px;color:#5A6472">El archivo te llega por Telegram</span></div></div><sc-if value="{{ R.hasCvPdf }}"><button onClick="{{ R.guardarCv }}" style="min-height:46px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">{{ R.cvIcon }}</span>{{ R.cvTxt }}</button></sc-if></div>
 </sc-if>
 
 <sc-if value="{{ R.full }}">
@@ -260,15 +262,15 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <div onClick="{{ stop }}" style="width:100%;max-width:520px;background:#fff;border-radius:{{ sheetR }};padding:12px 18px calc(20px + env(safe-area-inset-bottom));box-sizing:border-box;display:flex;flex-direction:column;gap:14px;animation:apIn .25s ease backwards">
 <span style="align-self:center;width:40px;height:5px;border-radius:3px;background:#DCE2EA"></span>
 <sc-if value="{{ shPost }}">
-<span style="font-size:19px;font-weight:800;line-height:1.25">Antes de abrir GitHub</span>
-<span style="font-size:15px;line-height:1.5;color:#1B2430;text-wrap:pretty">{{ sh.intro }}<strong>{{ sh.cargo }}</strong> en <strong>{{ sh.portal }}</strong> {{ sh.cambios }}. En la pestaña que se abre, toca Submit.</span>
+<span style="font-size:19px;font-weight:800;line-height:1.25">{{ sh.tit }}</span>
+<span style="font-size:15px;line-height:1.5;color:#1B2430;text-wrap:pretty">{{ sh.intro }}<strong>{{ sh.cargo }}</strong> en <strong>{{ sh.portal }}</strong> {{ sh.cambios }}. {{ sh.fin }}</span>
 <sc-if value="{{ sh.hasExtra }}"><span style="font-size:14px;line-height:1.45;color:#3C4552;text-wrap:pretty">{{ sh.extra }}</span></sc-if>
 <div style="display:flex;flex-direction:column;gap:8px;background:#F6F8FB;border-radius:12px;padding:12px">
 <div style="display:flex;gap:10px;align-items:center;font-size:13.5px"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#2C3E50;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center">1</span>{{ sh.paso1 }}</div>
-<div style="display:flex;gap:10px;align-items:center;font-size:13.5px"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#2C3E50;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center">2</span>Tocas Submit allá. Vuelves aquí y la tarjeta dice «Enviando tu decisión…».</div>
+<sc-if value="{{ sh.sinTok }}"><div style="display:flex;gap:10px;align-items:center;font-size:13.5px"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#2C3E50;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center">2</span>Tocas Submit allá. Vuelves aquí y la tarjeta dice «Enviando tu decisión…».</div></sc-if>
 </div>
 <sc-for list="{{ sh.notes }}" as="n"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;line-height:1.4;color:#5A6472"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1.15">{{ n.icon }}</span>{{ n.t }}</div></sc-for>
-<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button onClick="{{ closeSheet }}" style="min-height:50px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Volver</button><button onClick="{{ doPost }}" disabled="{{ postOff }}" style="opacity:{{ postOp }};min-height:50px;border:0;border-radius:14px;background:#2C3E50;color:#fff;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">open_in_new</span>Abrir GitHub</button></div>
+<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button onClick="{{ closeSheet }}" style="min-height:50px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Volver</button><button onClick="{{ doPost }}" disabled="{{ postOff }}" style="opacity:{{ postOp }};min-height:50px;border:0;border-radius:14px;background:#2C3E50;color:#fff;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">{{ sh.icon }}</span>{{ sh.btn }}</button></div>
 </sc-if>
 <sc-if value="{{ shDesc }}">
 <span style="font-size:19px;font-weight:800;line-height:1.25">¿Por qué la descartas?</span>
@@ -281,6 +283,24 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <span style="font-size:14px;color:#5A6472;line-height:1.4">El texto libre no viaja por GitHub (el repo es público). Escríbele este comando al bot de Telegram y cambia lo que necesites.</span>
 <div style="background:#F6F8FB;border-radius:12px;padding:12px;font-size:13.5px;line-height:1.4;word-break:break-all;font-family:ui-monospace,Consolas,monospace">{{ edCmd }}</div>
 <div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button onClick="{{ closeSheet }}" style="min-height:52px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Cerrar</button><button onClick="{{ edCopy }}" style="min-height:52px;border:0;border-radius:14px;background:#2C3E50;color:#fff;font-size:15px;font-weight:800;cursor:pointer">{{ edLbl }}</button></div>
+</sc-if>
+<sc-if value="{{ shRep }}">
+<span style="font-size:19px;font-weight:800;line-height:1.25">Reportar un problema</span>
+<span style="font-size:14px;color:#5A6472;line-height:1.4">Elige qué pasó con <strong>{{ sh.cargo }}</strong>. El agente lo revisa y corrige lo que pueda.</span>
+<div style="display:flex;flex-direction:column;gap:8px"><sc-for list="{{ repOpts }}" as="o" hint-placeholder-count="5"><button onClick="{{ o.pick }}" aria-pressed="{{ o.ap }}" style="min-height:48px;padding:0 16px;border-radius:12px;border:1.5px solid {{ o.bd }};background:{{ o.bg }};color:{{ o.fg }};font-size:14.5px;font-weight:700;cursor:pointer;text-align:left">{{ o.t }}</button></sc-for></div>
+<sc-if value="{{ repOtro }}"><div style="display:flex;flex-direction:column;gap:6px"><textarea value="{{ repVal }}" onChange="{{ repOnTxt }}" maxlength="280" placeholder="Cuéntame qué pasó, en pocas palabras" style="min-height:96px;resize:vertical;box-sizing:border-box;width:100%;border:1.5px solid #DCE2EA;border-radius:12px;padding:12px;font-size:15px;line-height:1.5;color:#1B2430;outline:0;background:#fff"></textarea><span style="align-self:flex-end;font-size:12px;color:#5A6472;font-variant-numeric:tabular-nums">{{ repCnt }}</span></div></sc-if>
+<sc-if value="{{ repHasErr }}"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;font-weight:700;line-height:1.4;color:#B3263A"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1.1">block</span>{{ repErr }}</div></sc-if>
+<span style="font-size:12.5px;color:#5A6472;line-height:1.4">{{ repNota }}</span>
+<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button onClick="{{ closeSheet }}" style="min-height:50px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Volver</button><button onClick="{{ repSend }}" disabled="{{ repOff }}" style="opacity:{{ repOp }};min-height:50px;border:0;border-radius:14px;background:#2C3E50;color:#fff;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">{{ repBtnIcon }}</span>{{ repBtn }}</button></div>
+</sc-if>
+<sc-if value="{{ shTok }}">
+<span style="font-size:19px;font-weight:800;line-height:1.25">Ajustes · registrar con un toque</span>
+<span style="font-size:14px;color:#3C4552;line-height:1.45">{{ tokEstado }}</span>
+<span style="font-size:13px;color:#5A6472;line-height:1.45">Pega un token fine-grained de GitHub con permiso solo de Issues (lectura y escritura) sobre el repo del panel. Se guarda cifrado con tu frase y solo en este teléfono.</span>
+<input type="password" value="{{ tokVal }}" onChange="{{ tokOnTxt }}" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Token de GitHub" style="min-height:48px;box-sizing:border-box;width:100%;border:1.5px solid #DCE2EA;border-radius:12px;padding:0 12px;font-size:16px;color:#1B2430;outline:0;background:#fff">
+<sc-if value="{{ tokHasErr }}"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;font-weight:700;line-height:1.4;color:#B3263A"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1.1">block</span>{{ tokErr }}</div></sc-if>
+<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button onClick="{{ closeSheet }}" style="min-height:50px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Cerrar</button><button onClick="{{ tokSave }}" disabled="{{ tokSaveOff }}" style="opacity:{{ tokSaveOp }};min-height:50px;border:0;border-radius:14px;background:#2C3E50;color:#fff;font-size:15px;font-weight:800;cursor:pointer">{{ tokSaveTxt }}</button></div>
+<sc-if value="{{ tokHas }}"><button onClick="{{ tokQuitar }}" style="min-height:44px;border:0;background:transparent;color:#B3263A;font-size:13.5px;font-weight:700;text-decoration:underline;cursor:pointer">Quitar el token de este teléfono</button></sc-if>
 </sc-if>
 </div>
 </div></sc-if>
@@ -442,12 +462,13 @@ class Component extends DCLogic {
           copy: () => this.copy(mk, msgVal), copyTxt: S.copied[mk] ? 'Copiado' : 'Copiar', copyIcon: S.copied[mk] ? 'check' : 'content_copy' },
         rows, notes, hasNotes: notes.length > 0, hasMain: !!main, main: mainS, hasPre: !!pre, pre: pre || {}, cols: main ? '1fr 2fr' : '1fr', descartar, secTxt: bandeja ? 'Descartar' : 'Cancelar',
         hasCnt: full && !kit && ch.n > 0, cntTxt: 'Tu edición: ' + ch.len.toLocaleString('es-CL') + ' / ' + this.TOT.toLocaleString('es-CL') + ' caracteres', cntFg: over ? '#B3263A' : near ? '#C0680E' : '#8B95A3' };
+      R = { ...R, ...this.itemExtras(it) };
     }
 
     // sheet
     const sh0 = S.sheet, shIt = sh0 ? this.item(sh0.id) : null;
     let sh = { notes: [] };
-    if (shIt) { const n = this.changes(shIt).n, tx = this.textosHoja(shIt, sh0); sh = { cargo: shIt.cargo, portal: shIt.portal, intro: tx.intro, paso1: tx.paso1, extra: tx.extra, hasExtra: !!tx.extra, cambios: sh0.v3 === 'aprobar' ? '' : n ? 'con ' + n + (n > 1 ? ' cambios tuyos' : ' cambio tuyo') : 'sin cambios tuyos',
+    if (shIt) { const n = this.changes(shIt).n, tx = this.textosHoja(shIt, sh0); sh = { cargo: shIt.cargo, portal: shIt.portal, intro: tx.intro, paso1: tx.paso1, tit: tx.tit, fin: tx.fin, btn: tx.btn, icon: tx.icon, sinTok: tx.sinTok, extra: tx.extra, hasExtra: !!tx.extra, cambios: sh0.v3 === 'aprobar' ? '' : n ? 'con ' + n + (n > 1 ? ' cambios tuyos' : ' cambio tuyo') : 'sin cambios tuyos',
       notes: [...(this.prueba(shIt) ? [{ icon: 'science', t: 'Portal en prueba: se llena todo pero no se envía. Te llega la captura por Telegram.' }] : []), ...(fuera ? [{ icon: 'schedule', t: 'Sale a las ' + (M.franja ? M.franja[0] : '09:00') + '.' }] : []),
         ...(S.postMsg ? [{ icon: 'block', t: S.postMsg }] : [])] }; }
     const doPost = () => { const id = sh0 && sh0.id; if (this.confirmarPost()) { this.setState({ sel: nextAfter(id) }); scrollTop(); } };
@@ -519,6 +540,7 @@ class Component extends DCLogic {
       eNums, eChips, eRows, eVacio: eRows.length === 0, camb: { bg: S.eCamb ? '#2C3E50' : '#fff', fg: S.eCamb ? '#fff' : '#1B2430', bd: S.eCamb ? '#2C3E50' : '#DCE2EA' }, toggleCamb: () => set({ eCamb: !S.eCamb }),
       portales, nPortTxt: nBus + (nBus === 1 ? ' portal' : ' portales'), actTxt: bus ? 'Actualizado ' + bus : '',
       hasToast: !!S.toast, toastTxt: S.toast ? S.toast.t : '', toastHasAct: !!(S.toast && S.toast.act), toastAct: S.toast && S.toast.act ? S.toast.act : () => {}, toastActTxt: S.toast ? S.toast.actTxt || '' : '',
+      ...this.extraVals(sh0, shIt),
       ...LK
     };
   }
