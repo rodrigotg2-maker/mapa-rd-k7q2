@@ -5,6 +5,10 @@
  *   - Issues v3 (aprobar/descartar/cancelar/reintentar/postule): solo `ref` y la decisión (+ motivo de lista fija). Nunca texto libre (D7).
  *   - construir(): convierte los datos descifrados en los ítems que pintan las pantallas (mismos campos que usaba el prototipo).
  * El issue v4 (Postular) lo arma `edicion_v4.js` (EdicionV4), que va cargado antes que este archivo.
+ * Lote D (auditoría 30/11): «Ya postulé», «Descartar», «Postular» y «Reportar problema» se registran con UN toque: crean el issue con `fetch` a la API de GitHub
+ * usando un token fine-grained (solo Issues: write sobre el repo del panel) que Rodrigo pega una vez; vive cifrado en localStorage con una subllave de SU llave del
+ * panel (nunca en claro, nunca en los datos, nunca en un issue ni en un log). Sin token, o si la API falla, cae al issue prellenado de siempre con un aviso.
+ * «Guardar CV»: el PDF de la oferta se baja de `cv/<ref>.bin` (cifrado con otra subllave), se abre aquí y se entrega con navigator.share en iPhone o como descarga.
  */
 (function (raiz, fabrica) {
   var api = fabrica(raiz);
@@ -18,6 +22,15 @@
   var MOTIVOS = ['inglés', 'área', 'sueldo', 'modalidad', 'otro'];
   var CLAVE_LS = 'mapaClaveV3';
   var INFO_BORRADOR = 'mapa-rd:v2-borrador';
+  var INFO_TOKEN = 'mapa-rd:v2-token';          // subllave HKDF del token de GitHub guardado en este navegador
+  var INFO_CV = 'mapa-rd:v5-cv';                // subllave HKDF de los CV en PDF (cifrar_datos.cifrar_cv en el VPS)
+  var LS_TOKEN = 'postV2:token';
+  var REPO = 'rodrigotg2-maker/mapa-rd-k7q2';
+  var API_REPO = 'https://api.github.com/repos/' + REPO;
+  var API_ISSUES = API_REPO + '/issues';
+  var MAX_REPORTE = 280;                        // largo del texto libre de «Otro»
+  var CATEGORIAS = [['enlace', 'Enlace caído o aviso cerrado'], ['preguntas', 'Las preguntas del formulario no coinciden'], ['respuesta', 'Respuesta incorrecta'],
+    ['ya_postule', 'Ya postulé antes'], ['otro', 'Otro']];                   // misma lista cerrada que reportes.CATEGORIAS (VPS)
   var MIN_FRASE = 16;
   var ESPERA_MIN = 15;                       // «Enviando tu decisión…» dura 15 minutos (PLAN_V2 §1.5)
   var enc = new TextEncoder(), dec = new TextDecoder();
@@ -57,23 +70,58 @@
   function olvidarClave() { lsDel(CLAVE_LS); }
 
   /* ===== borrador local cifrado ===== */
-  async function subllaveBorrador(raw) {
+  async function subllave(raw, info) {
     var h = await cripto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
-    return cripto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode(INFO_BORRADOR) }, h, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    return cripto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: enc.encode(info) }, h, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
-  async function cifrarBorrador(raw, obj) {
-    var iv = cripto.getRandomValues(new Uint8Array(12)), k = await subllaveBorrador(raw);
-    var c = await cripto.subtle.encrypt({ name: 'AES-GCM', iv: iv, additionalData: enc.encode(INFO_BORRADOR), tagLength: 128 }, k, enc.encode(JSON.stringify(obj)));
+  /** Texto JSON cifrado ({v, iv, c}) con la subllave `info` de la llave del panel; el AAD es la misma etiqueta. */
+  async function cifrarTexto(raw, info, obj) {
+    var iv = cripto.getRandomValues(new Uint8Array(12)), k = await subllave(raw, info);
+    var c = await cripto.subtle.encrypt({ name: 'AES-GCM', iv: iv, additionalData: enc.encode(info), tagLength: 128 }, k, enc.encode(JSON.stringify(obj)));
     return JSON.stringify({ v: 1, iv: b64e(iv), c: b64e(new Uint8Array(c)) });
   }
-  /** El objeto guardado o null (sin borrador, ilegible o cifrado con otra llave). */
-  async function descifrarBorrador(raw, texto) {
+  /** El objeto guardado o null (sin texto, ilegible o cifrado con otra llave). */
+  async function descifrarTexto(raw, info, texto) {
     if (!texto) return null;
     try {
-      var o = JSON.parse(texto), k = await subllaveBorrador(raw);
-      var p = await cripto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(o.iv), additionalData: enc.encode(INFO_BORRADOR), tagLength: 128 }, k, b64d(o.c));
+      var o = JSON.parse(texto), k = await subllave(raw, info);
+      var p = await cripto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(o.iv), additionalData: enc.encode(info), tagLength: 128 }, k, b64d(o.c));
       return JSON.parse(dec.decode(p));
     } catch (e) { return null; }
+  }
+  function cifrarBorrador(raw, obj) { return cifrarTexto(raw, INFO_BORRADOR, obj); }
+  function descifrarBorrador(raw, texto) { return descifrarTexto(raw, INFO_BORRADOR, texto); }
+
+  /* ===== token de GitHub (fine-grained, solo Issues: write sobre el repo del panel) ===== */
+  function tokenOk(t) { return /^github_pat_[A-Za-z0-9_]{20,255}$/.test(txt(t)); }
+  async function guardarToken(raw, token) { lsSet(LS_TOKEN, await cifrarTexto(raw, INFO_TOKEN, { v: 1, t: token })); }
+  /** El token guardado en este navegador (cifrado con SU llave) o '' si no hay, no abre o no tiene la forma de un token. */
+  async function leerToken(raw) { var o = await descifrarTexto(raw, INFO_TOKEN, lsGet(LS_TOKEN)); return o && tokenOk(o.t) ? o.t : ''; }
+  function borrarToken() { lsDel(LS_TOKEN); }
+  /** Una llamada a la API de GitHub. Resuelve {ok, numero?} o {ok:false, motivo: 'token' | 'red' | 'api', status?}. El token solo va en el encabezado Authorization:
+   *  no se imprime, no se guarda en el resultado y no se manda a ningún otro lado. */
+  async function llamarApi(token, metodo, url, cuerpo) {
+    var f = (typeof raiz.fetch === 'function') ? raiz.fetch.bind(raiz) : (typeof fetch === 'function' ? fetch : null);
+    if (!f) return { ok: false, motivo: 'red' };
+    var r;
+    try {
+      r = await f(url, { method: metodo, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+        headers: { 'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+        body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+    } catch (e) { return { ok: false, motivo: 'red' }; }
+    if (r.status === 200 || r.status === 201) { var j = null; try { j = await r.json(); } catch (e) {} return { ok: true, numero: j && typeof j.number === 'number' ? j.number : null }; }
+    return { ok: false, motivo: (r.status === 401 || r.status === 403 || r.status === 404) ? 'token' : 'api', status: r.status };
+  }
+  /** {title, body} de una URL de issue prellenado (la misma que se abriría en GitHub): así la API recibe EXACTAMENTE lo que lee leer_decisiones_github.py. */
+  function issueDeUrl(url) {
+    try {
+      var u = new URL(url), t = u.searchParams.get('title'), b = u.searchParams.get('body');
+      return t && b && /\/issues\/new$/.test(u.pathname) ? { title: t, body: b } : null;
+    } catch (e) { return null; }
+  }
+  function crearIssue(token, url) {
+    var i = issueDeUrl(url);
+    return i ? llamarApi(token, 'POST', API_ISSUES, { title: i.title, body: i.body }) : Promise.resolve({ ok: false, motivo: 'api' });
   }
 
   /* ===== issues v3 (como el panel v1): solo ref y decisión ===== */
@@ -86,6 +134,51 @@
       cuerpo += '\nmotivo: ' + motivo;
     }
     return REPO_ISSUES + '?title=' + encodeURIComponent('decision ' + ref + ' ' + accion) + '&body=' + encodeURIComponent(cuerpo) + '&labels=decision';
+  }
+
+  /* ===== reportes (issue v5): categoría en claro (lista cerrada); el texto libre de «Otro», cifrado con la subllave de ediciones ===== */
+  function categoriaOk(c) { return CATEGORIAS.some(function (x) { return x[0] === c; }); }
+  /** {titulo, cuerpo, url}: «decision <ref> reportar» + `ref`, `decision`, `categoria` (+ `iv` y `cifrado` solo con «Otro»). Es el formato que lee leer_decisiones_github.parsear. */
+  function issueReporte(ref, categoria, iv, cifrado) {
+    if (!refOk(ref) || !categoriaOk(categoria)) return null;
+    var titulo = 'decision ' + ref + ' reportar', cuerpo = 'ref: ' + ref + '\ndecision: reportar\ncategoria: ' + categoria + '\n';
+    if (categoria === 'otro' && iv && cifrado) cuerpo += 'iv: ' + iv + '\ncifrado: ' + cifrado + '\n';
+    return { titulo: titulo, cuerpo: cuerpo, url: REPO_ISSUES + '?title=' + encodeURIComponent(titulo) + '&body=' + encodeURIComponent(cuerpo) + '&labels=decision' };
+  }
+  /** Arma el reporte. Con «Otro» y texto, lo cifra con EdicionV4 (misma subllave y AAD que los issues v4; el VPS lo abre con descifrar_edicion). */
+  async function reporteDe(raw, ref, categoria, texto) {
+    if (categoria !== 'otro') return issueReporte(ref, categoria);
+    texto = txt(texto).replace(/\s+/g, ' ').trim().slice(0, MAX_REPORTE);
+    if (!texto) return issueReporte(ref, categoria);
+    var c = await raiz.EdicionV4.cifrar(raw, ref, { v: 5, tipo: 'reporte', ref: ref, categoria: 'otro', texto: texto, creado: new Date().toISOString().slice(0, 19) });
+    return issueReporte(ref, categoria, c.iv, c.cifrado);
+  }
+
+  /* ===== CV en PDF cifrado (cv/<ref>.bin = iv de 12 bytes + texto cifrado + etiqueta GCM) ===== */
+  async function abrirCV(raw, ref, bytes) {
+    if (!bytes || bytes.length < 28) throw new Error('cv corto');
+    var k = await subllave(raw, INFO_CV);
+    return new Uint8Array(await cripto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: enc.encode(INFO_CV + '|' + ref), tagLength: 128 }, k, bytes.slice(12)));
+  }
+  function nombreCvOk(n) { return /^[\w .()\-]{1,120}\.pdf$/i.test(txt(n)) ? txt(n) : ''; }
+  function esIOS(ua, toques) { ua = txt(ua); return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && Number(toques) > 1); }
+  /** Entrega un archivo: en iPhone/iPad con la hoja de compartir (en la app instalada `<a download>` no funciona); en el computador, descarga normal.
+   *  Resuelve 'compartido' | 'cancelado' | 'descargado'. Lanza NotAllowedError si el navegador exige un toque nuevo (pasó mucho desde el último). */
+  async function entregarArchivo(archivo) {
+    var nav = raiz.navigator || {};
+    if (esIOS(nav.userAgent, nav.maxTouchPoints) && typeof nav.share === 'function' && (typeof nav.canShare !== 'function' || nav.canShare({ files: [archivo] }))) {
+      try { await nav.share({ files: [archivo], title: archivo.name }); return 'compartido'; }
+      catch (e) {
+        if (e && e.name === 'AbortError') return 'cancelado';
+        if (e && e.name === 'NotAllowedError') throw e;
+        /* otro fallo: se intenta la descarga normal */
+      }
+    }
+    var doc = raiz.document, a = doc.createElement('a'), u = raiz.URL.createObjectURL(archivo);
+    a.href = u; a.download = archivo.name; a.style.display = 'none';
+    doc.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { try { raiz.URL.revokeObjectURL(u); } catch (e) {} }, 10000);
+    return 'descargado';
   }
 
   /* ===== portales ===== */
@@ -238,6 +331,9 @@
     return fila;
   }
 
+  /** El PDF propio de la oferta que publicó el VPS ({nombre, tam}) o null. Sin él no hay botón «Guardar CV» (el kit usa el CV general). */
+  function cvPdfDe(c) { return c && typeof c === 'object' && nombreCvOk(c.nombre) ? { nombre: nombreCvOk(c.nombre), tam: num(c.tam) || 0 } : null; }
+
   /* ===== modelo de pantalla ===== */
   /** D: datos publicados (parte en claro, para las fechas y la búsqueda). priv: bloque descifrado. Devuelve {items, portales, pausas, hoy, preparacion}. */
   function construir(D, priv) {
@@ -260,7 +356,7 @@
       var ref = refOk(x.ref) ? x.ref : '';
       return Object.assign({ id: ref || ('sr' + (++n)), ref: ref, sinRef: !ref, estadoReal: txt(x.estado), cargo: txt(x.titulo), empresa: txt(x.empresa), portal: nombrePortal(x.portal),
         portalKey: clavePortal(x.portal), pts: num(x.puntaje), enlace: urlOk(x.enlace), fecha: txt(x.fecha), razones: [], brechas: [], msg: '', form: [], cambio: false, motivo: '', listo: '',
-        previsto: null, terminar: false, msgReq: false, avisoTxt: '', c: 0, rev: true, listaKit: false,
+        previsto: null, terminar: false, msgReq: false, avisoTxt: '', c: 0, rev: true, listaKit: false, cvPdf: cvPdfDe(x.cv_pdf),
         modalidad: modalidadDe(x.modalidad), ubicacion: txt(x.ubicacion).slice(0, 80), region: regionOk(x.region) }, extra);
     }
     function modoDe(m, key) { return m === 'asistida' || (portInfo[key] && portInfo[key].asistido === true) ? 'asist' : 'auto'; }
@@ -375,7 +471,16 @@
     empty: function (v) { return !String(v == null ? '' : v).trim(); },
     prueba: function (it) { return !!it && !!this._model && enPrueba(this._model, it); },
     hhmm: function (t) { var d = t ? new Date(t) : new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); },
-    toast: function (t, act, actTxt) { var self = this; clearTimeout(this._tt); this.setState({ toast: { t: t, act: act, actTxt: actTxt } }); this._tt = setTimeout(function () { self.setState({ toast: null }); }, 4500); },
+    toast: function (t, act, actTxt, ms) {
+      var self = this; t = this.unToque(t);
+      if (this._tok && actTxt === 'Deshacer') { act = null; actTxt = ''; }      // con un toque el issue ya se creó: «Deshacer» solo borraría la marca local y engañaría
+      clearTimeout(this._tt); this.setState({ toast: { t: t, act: act, actTxt: actTxt } }); this._tt = setTimeout(function () { self.setState({ toast: null }); }, ms || 4500);
+    },
+    /** Con token, los avisos que mandan a «tocar Submit» en GitHub se dicen sin ese paso (la app ya creó el issue). */
+    unToque: function (t) {
+      if (!this._tok) return t;
+      return String(t).replace(/: toca Submit (en GitHub|allá)\./, '.').replace(/^Se abrió GitHub para reintentar\./, 'Reintento enviado.');
+    },
     fuera: function () {
       var f = (this._model && this._model.franja) || ['09:00', '20:00'], h = this.hhmm();
       return h < f[0] || h >= f[1];
@@ -433,6 +538,7 @@
     /** Con la llave ya lista: arma el modelo y recupera el borrador cifrado (descarta lo de formularios que cambiaron). */
     entrar: async function (raw, priv) {
       this._raw = raw;
+      this._tok = await leerToken(raw);
       var M = construir(this.state.data, priv);
       this._model = M; this._items = M.items;
       var b = await descifrarBorrador(raw, lsGet(LS.borrador));
@@ -449,9 +555,9 @@
       if (JSON.stringify(Object.keys(be).sort()) !== JSON.stringify(Object.keys(edits).sort())) this.guardarBorrador(edits, save);
     },
     olvidar: function () {
-      olvidarClave(); this._raw = null; this._model = null; this._items = [];
+      olvidarClave(); this._raw = null; this._model = null; this._items = []; borrarToken(); this._tok = ''; this._cvArch = {}; this._cvErr = {};
       clearTimeout(this._tsc); [LS.sel, LS.scroll, 'postV2:kit'].forEach(lsDel); this._vSel = ''; this._scrollIni = null;
-      this.setState({ priv: null, edits: {}, save: {}, recovered: {}, sel: null, sheet: null, phrase: '', err: null, busy: false, postUrl: null, open: {} });
+      this.setState({ priv: null, edits: {}, save: {}, recovered: {}, sel: null, sheet: null, phrase: '', err: null, busy: false, postUrl: null, open: {}, tokTxt: '', tokErr: '', repTxt: '', repCat: '' });
     },
 
     /* --- borrador local cifrado --- */
@@ -669,12 +775,33 @@
     confirmarPost: function () {
       var S = this.state, it = S.sheet && this.item(S.sheet.id);
       if (!it || !S.postUrl) return false;
-      if (!this.abrir(S.postUrl)) return false;
-      this.setMarca(it, S.sheet.v3 === 'aprobar' ? 'aprobar' : 'postular');
+      var self = this, url = S.postUrl, accion = S.sheet.v3 === 'aprobar' ? 'aprobar' : 'postular';
       var rc = Object.assign({}, S.recovered); delete rc[it.id];
+      if (this._tok) {                                   // un toque: la marca se pone ya y se deshace si la API falla
+        this.setMarca(it, accion);
+        this.setState({ sheet: null, sel: null, recovered: rc, postUrl: null });
+        this.toast('Enviando tu decisión…');
+        this.enviarIssue(url, { fallo: function () { self.quitarMarca(it); }, abierto: function () { self.setMarca(it, accion); } });
+        return true;
+      }
+      if (!this.abrir(url)) return false;
+      this.setMarca(it, accion);
       this.setState({ sheet: null, sel: null, recovered: rc, postUrl: null });
       this.toast('Se abrió GitHub en otra pestaña: toca Submit allá.');
       return true;
+    },
+    tieneToken: function () { return !!this._tok; },
+    /** Crea con la API el issue de `url` (la URL prellenada de siempre: mismo título y cuerpo). `o.fallo(r)`: la API no lo creó (se deshace lo local); `o.abierto()`:
+     *  el usuario lo abrió a mano desde el aviso; `o.ok`: texto del aviso de éxito. Con cualquier falla avisa y deja «Abrir GitHub» (flujo de siempre). */
+    enviarIssue: async function (url, o) {
+      o = o || {};
+      var self = this, r = await crearIssue(this._tok, url);
+      if (r.ok) { this.toast(o.ok || ('Registrado en GitHub' + (r.numero ? ' (#' + r.numero + ')' : '') + '. El agente lo aplica en unos minutos.'), null, null, 5000); return r; }
+      var msg = r.motivo === 'token' ? 'GitHub no aceptó el token (revisa su permiso de Issues o cámbialo en Ajustes).' : r.motivo === 'red' ? 'No pude conectar con GitHub.'
+        : 'GitHub no pudo crear el issue' + (r.status ? ' (' + r.status + ')' : '') + '.';
+      if (o.fallo) o.fallo(r);
+      this.toast(msg + ' Ábrelo a mano.', function () { if (self.abrir(url) && o.abierto) o.abierto(); }, 'Abrir GitHub', 12000);
+      return r;
     },
     /** «Postular» sin formulario previsto (portal automático encendido) o «Pedir el kit» (asistido): issue v3 `aprobar` como el v1. Sin cifrar: solo ref y decisión. */
     openAprobar: function (it) {
@@ -684,23 +811,148 @@
     },
     /** Textos de la hoja de confirmación según sea issue v4 (cifrado) o aprobar (v3). */
     textosHoja: function (it, sheet) {
+      var tok = !!this._tok;
+      var com = tok ? { tit: 'Antes de enviar', fin: 'Se envía con un toque.', btn: 'Enviar', icon: 'send', sinTok: false }
+        : { tit: 'Antes de abrir GitHub', fin: 'En la pestaña que se abre, toca Submit.', btn: 'Abrir GitHub', icon: 'open_in_new', sinTok: true };
       if (sheet && sheet.v3 === 'aprobar') {
         var kit = it.modo === 'asist', real = !!this._model && !!this._model.portInfo[it.portalKey] && this._model.portInfo[it.portalKey].modo === 'real';
-        return { intro: kit ? 'Vas a pedir el kit de ' : 'Vas a aprobar ', paso1: 'Se abre GitHub con tu decisión ya escrita.',
-          extra: kit ? 'El kit con el CV te llega por Telegram; el clic final lo das tú en el portal.' : real ? 'Se envía de verdad, sin que veas el formulario antes.' : 'Se llenará en el portal y te llega la captura por Telegram.' };
+        return Object.assign({ intro: kit ? 'Vas a pedir el kit de ' : 'Vas a aprobar ', paso1: tok ? 'Tu decisión se registra en GitHub desde la app.' : 'Se abre GitHub con tu decisión ya escrita.',
+          extra: kit ? 'El kit con el CV te llega por Telegram; el clic final lo das tú en el portal.' : real ? 'Se envía de verdad, sin que veas el formulario antes.' : 'Se llenará en el portal y te llega la captura por Telegram.' }, com);
       }
-      return { intro: 'Vas a postular a ', paso1: 'Se abre GitHub con tu decisión ya escrita y cifrada.', extra: '' };
+      return Object.assign({ intro: 'Vas a postular a ', paso1: tok ? 'Tu decisión se registra en GitHub desde la app, cifrada.' : 'Se abre GitHub con tu decisión ya escrita y cifrada.', extra: '' }, com);
     },
     /** `/edito <ref>: …` por Telegram (como el v1): el texto libre nunca va en un issue público (D7). */
     editoCmd: function (it) { return it && it.ref ? '/edito ' + it.ref + ': ' : ''; },
     /** Issue v3 (descartar, cancelar, reintentar, postule) como el panel v1: solo ref y decisión. */
     decidirV3: function (it, accion, motivo) {
-      var url = urlV3(it.ref, accion, motivo);
+      var url = urlV3(it.ref, accion, motivo), self = this;
       if (!url) { this.toast('Este aviso no trae ref: no se puede decidir desde la app.'); return false; }
+      var marcar = function () {
+        if (accion === 'cancelar' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].indexOf(it.estadoReal) >= 0) self.quitarMarca(it);   // sigue por decidir: vuelve a «Formulario listo»
+        else self.setMarca(it, accion, motivo ? { m: motivo } : null);
+      };
+      if (this._tok) {                                   // un toque: la marca se pone ya y se deshace si la API no crea el issue
+        marcar();
+        this.enviarIssue(url, { fallo: function () { self.quitarMarca(it); }, abierto: marcar });
+        return true;
+      }
       if (!this.abrir(url)) return false;
-      if (accion === 'cancelar' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].indexOf(it.estadoReal) >= 0) this.quitarMarca(it);   // sigue por decidir: vuelve a «Formulario listo»
-      else this.setMarca(it, accion, motivo ? { m: motivo } : null);
+      marcar();
       return true;
+    },
+    /* --- Reportar problema --- */
+    openReporte: function (it) {
+      if (!it || !it.ref) { this.toast('Este aviso no trae ref: no se puede reportar desde la app.'); return; }
+      this.setState({ sheet: { k: 'rep', id: it.id }, repCat: '', repTxt: '', repErr: '', repBusy: false });
+    },
+    /** Envía el reporte elegido. Sin texto (todas las categorías menos «Otro») es sincrónico: con el toque abre GitHub sin que el navegador bloquee la pestaña.
+     *  El texto de «Otro» se cifra (D7: el repo es público) y, sin token, queda listo con un aviso «Abrir GitHub» (hay que cifrar antes de abrir). */
+    enviarReporte: async function () {
+      var S = this.state, it = S.sheet && S.sheet.k === 'rep' ? this.item(S.sheet.id) : null, cat = S.repCat, self = this;
+      if (!it || !it.ref || !categoriaOk(cat) || S.repBusy) return;
+      var texto = cat === 'otro' ? txt(S.repTxt).replace(/\s+/g, ' ').trim() : '';
+      if (cat === 'otro') {
+        var e = !texto ? 'Cuéntame qué pasó (máximo ' + MAX_REPORTE + ' caracteres).' : texto.length > MAX_REPORTE ? 'Máximo ' + MAX_REPORTE + ' caracteres.' : this.detect(texto);
+        if (e) { this.setState({ repErr: e }); return; }
+      }
+      var limpio = { sheet: null, repBusy: false, repCat: '', repTxt: '', repErr: '' };
+      var marcaYa = cat === 'ya_postule' ? function () { self.setMarca(it, 'postule'); } : function () {};
+      var rep = cat === 'otro' ? null : issueReporte(it.ref, cat);
+      if (!rep) {
+        this.setState({ repBusy: true });
+        try { rep = await reporteDe(this._raw, it.ref, cat, texto); }
+        catch (e2) { this.setState({ repBusy: false, repErr: 'No pude cifrar tu nota. Abre de nuevo la frase.' }); return; }
+      }
+      if (this._tok) {
+        this.setState(limpio); marcaYa();
+        this.toast('Enviando tu reporte…');
+        this.enviarIssue(rep.url, { ok: 'Reporte enviado. El agente lo revisa en unos minutos.', fallo: function () { if (cat === 'ya_postule') self.quitarMarca(it); }, abierto: marcaYa });
+        return;
+      }
+      if (cat === 'otro') {                                   // ya se cifró (async): el clic final lo da el aviso
+        this.setState(limpio);
+        this.toast('Tu reporte está listo.', function () { if (self.abrir(rep.url)) marcaYa(); }, 'Abrir GitHub', 15000);
+        return;
+      }
+      if (!this.abrir(rep.url)) return;
+      this.setState(limpio); marcaYa();
+      this.toast('Se abrió GitHub en otra pestaña: toca Submit allá.');
+    },
+
+    /* --- token de GitHub (Ajustes) --- */
+    openToken: function () { this.setState({ sheet: { k: 'tok' }, tokTxt: '', tokErr: '', tokBusy: false }); },
+    guardarTokenUI: async function () {
+      var t = txt(this.state.tokTxt).trim();
+      if (this.state.tokBusy || !this._raw) return;
+      if (!tokenOk(t)) { this.setState({ tokErr: 'Eso no parece un token fine-grained de GitHub: empieza con github_pat_ y no lleva espacios.' }); return; }
+      this.setState({ tokBusy: true, tokErr: '' });
+      var r = await llamarApi(t, 'GET', API_REPO);
+      if (!r.ok && r.motivo !== 'red') {
+        this.setState({ tokBusy: false, tokErr: r.motivo === 'token' ? 'GitHub no aceptó ese token para este repositorio. Revisa que sea del repo del panel y tenga el permiso Issues: lectura y escritura.'
+          : 'GitHub respondió con un error (' + (r.status || '?') + '). Inténtalo de nuevo.' });
+        return;
+      }
+      try { await guardarToken(this._raw, t); }
+      catch (e) { this.setState({ tokBusy: false, tokErr: 'No pude guardarlo cifrado en este navegador.' }); return; }
+      this._tok = t;
+      this.setState({ sheet: null, tokTxt: '', tokErr: '', tokBusy: false });
+      this.toast(r.ok ? 'Token guardado, cifrado en este teléfono. Ahora todo se registra con un toque.' : 'Token guardado, pero no pude comprobarlo ahora (sin conexión).');
+    },
+    quitarToken: function () { borrarToken(); this._tok = ''; this.setState({ sheet: null, tokTxt: '', tokErr: '' }); this.toast('Quité el token de este teléfono.'); },
+
+    /* --- Guardar CV --- */
+    /** Baja y abre el CV de la oferta (queda solo en memoria). Resuelve el File o null (el motivo queda en `_cvErr`). Se llama al abrir la oferta para que el toque
+     *  de «Guardar CV» entregue el archivo SIN esperar la red (iOS exige que navigator.share ocurra dentro del toque). */
+    prepararCV: async function (it) {
+      var cv = this._cvArch = this._cvArch || {}, pid = this._cvPid = this._cvPid || {}, er = this._cvErr = this._cvErr || {};
+      if (!it || !it.cvPdf || !it.ref || !this._raw || pid[it.id]) return cv[it.id] || null;
+      if (cv[it.id]) return cv[it.id];
+      pid[it.id] = true; er[it.id] = 0;
+      try {
+        var url = new URL('../../cv/' + it.ref + '.bin', raiz.location.href).href;
+        var r = await raiz.fetch(url, { cache: 'no-store', credentials: 'omit' });
+        if (!r.ok) { er[it.id] = r.status; throw new Error('http'); }
+        var pdf = await abrirCV(this._raw, it.ref, new Uint8Array(await r.arrayBuffer()));
+        cv[it.id] = new raiz.File([pdf], it.cvPdf.nombre, { type: 'application/pdf' });
+      } catch (e) { cv[it.id] = null; er[it.id] = er[it.id] || -1; }
+      finally { delete pid[it.id]; this.setState({ cvTick: (this.state.cvTick || 0) + 1 }); }
+      return cv[it.id] || null;
+    },
+    guardarCV: async function (it) {
+      if (!it || !it.cvPdf) return;
+      var f = this._cvArch && this._cvArch[it.id];
+      if (!f) { this.setState({ cvBusy: it.id }); f = await this.prepararCV(it); this.setState({ cvBusy: null }); }
+      if (!f) { this.toast(this._cvErr[it.id] === 404 ? 'El CV todavía no está publicado: inténtalo en unos minutos.' : 'No pude abrir el CV. Revisa tu conexión o abre de nuevo la frase.'); (this._cvArch || {})[it.id] = undefined; return; }
+      try {
+        var r = await entregarArchivo(f);
+        if (r === 'descargado') this.toast('Descargué ' + f.name + '.');
+      } catch (e) { this.toast('Toca «Guardar CV» una vez más para guardarlo.'); }
+    },
+    /** Valores de la oferta abierta para las plantillas: «Reportar problema» y «Guardar CV». */
+    itemExtras: function (it) {
+      var self = this, S = this.state, ocupado = S.cvBusy === it.id;
+      if (it.cvPdf && it.ref && this._raw && (!this._cvArch || this._cvArch[it.id] === undefined) && !(this._cvPid && this._cvPid[it.id])) this.prepararCV(it);    // al abrir la oferta
+      return { canReportar: !!it.ref, reportar: function () { self.openReporte(it); },
+        hasCvPdf: !!it.cvPdf && !!it.ref, cvTxt: ocupado ? 'Preparando el CV…' : 'Guardar CV', cvIcon: ocupado ? 'hourglass_top' : 'download', guardarCv: function () { self.guardarCV(it); } };
+    },
+    /** Valores de plantilla comunes a las dos páginas: la hoja «Reportar problema», la de Ajustes (token) y el botón de Ajustes. */
+    extraVals: function (sh0, shIt) {
+      var self = this, S = this.state, k = sh0 && sh0.k, tok = !!this._tok, cat = S.repCat || '', n = txt(S.repTxt).length, off = !cat || !!S.repBusy;
+      return {
+        sheetOn: !!shIt || k === 'tok',
+        closeSheet: function () { self.setState({ sheet: null, postUrl: null, tokTxt: '', tokErr: '', repBusy: false }); },
+        openTok: function () { self.openToken(); }, ajIcon: 'settings',
+        shRep: k === 'rep' && !!shIt, repOpts: CATEGORIAS.map(function (c) { var on = cat === c[0]; return { t: c[1], bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : '#DCE2EA', ap: on ? 'true' : 'false', pick: function () { self.setState({ repCat: c[0], repErr: '' }); } }; }),
+        repOtro: cat === 'otro', repVal: S.repTxt || '', repOnTxt: function (e) { self.setState({ repTxt: String(e.target.value).slice(0, MAX_REPORTE), repErr: '' }); },
+        repCnt: n + ' / ' + MAX_REPORTE, repErr: S.repErr || '', repHasErr: !!S.repErr, repOff: off, repOp: off ? '.5' : '1', repSend: function () { self.enviarReporte(); },
+        repBtn: S.repBusy ? 'Enviando…' : tok ? 'Enviar reporte' : 'Abrir GitHub', repBtnIcon: tok ? 'send' : 'open_in_new',
+        repNota: tok ? 'Se registra con un toque. Tu nota no se publica: va cifrada.' : 'Se abre GitHub con el reporte escrito: toca Submit allá. Tu nota no se publica: va cifrada.',
+        shTok: k === 'tok', tokVal: S.tokTxt || '', tokOnTxt: function (e) { self.setState({ tokTxt: e.target.value, tokErr: '' }); }, tokErr: S.tokErr || '', tokHasErr: !!S.tokErr,
+        tokSave: function () { self.guardarTokenUI(); }, tokSaveTxt: S.tokBusy ? 'Comprobando…' : 'Guardar token', tokSaveOff: !!S.tokBusy, tokSaveOp: S.tokBusy ? '.5' : '1',
+        tokHas: tok, tokQuitar: function () { self.quitarToken(); },
+        tokEstado: tok ? 'Hay un token guardado en este teléfono, cifrado con tu frase. «Ya postulé», «Descartar» y «Reportar» se registran con un toque.'
+          : 'Sin token: cada decisión abre GitHub y tocas Submit allá.'
+      };
     },
     lockVals: function () {
       var S = this.state, plen = largoFrase(S.phrase), self = this;
@@ -716,7 +968,7 @@
   function mezclar(host) { Object.keys(METODOS).forEach(function (k) { var f = METODOS[k]; host[k] = typeof f === 'function' ? f.bind(host) : f; }); }
   function estadoInicial() {
     return { tab: 'bandeja', sel: null, edits: {}, save: {}, marcas: {}, open: {}, sheet: null, motivo: null, toast: null, recovered: {}, copied: {}, priv: null, data: null, missing: false,
-      phrase: '', err: null, busy: false, showPw: false, q: '', fil: 'todas', fp: leerFiltros().portales, fm: leerFiltros().modalidades, fu: leerFiltros().regiones, fpts: leerFiltros().pts, fopen: false, eFil: 'todas', eCamb: false, postUrl: null, postMsg: '', tick: 0 };
+      phrase: '', err: null, busy: false, showPw: false, tokTxt: '', tokErr: '', tokBusy: false, repCat: '', repTxt: '', repErr: '', repBusy: false, cvBusy: null, cvTick: 0, q: '', fil: 'todas', fp: leerFiltros().portales, fm: leerFiltros().modalidades, fu: leerFiltros().regiones, fpts: leerFiltros().pts, fopen: false, eFil: 'todas', eCamb: false, postUrl: null, postMsg: '', tick: 0 };
   }
   function leerMarcasYTab() {
     var marcas = {}, tab = lsGet(LS.tab) || 'bandeja';
@@ -731,6 +983,7 @@
 
   return { esquemaChrome: esquemaChrome, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
     abrir: abrir, largoFrase: largoFrase, claveGuardada: claveGuardada, guardarClave: guardarClave, olvidarClave: olvidarClave, cifrarBorrador: cifrarBorrador,
-    descifrarBorrador: descifrarBorrador, urlV3: urlV3, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, filaDeCampo: filaDeCampo, sinPregunta: sinPregunta, enPrueba: enPrueba, montoOk: montoOk,
+    descifrarBorrador: descifrarBorrador, urlV3: urlV3, tokenOk: tokenOk, guardarToken: guardarToken, leerToken: leerToken, issueDeUrl: issueDeUrl, crearIssue: crearIssue,
+    issueReporte: issueReporte, reporteDe: reporteDe, abrirCV: abrirCV, CATEGORIAS: CATEGORIAS, MAX_REPORTE: MAX_REPORTE, API_ISSUES: API_ISSUES, LS_TOKEN: LS_TOKEN, esIOS: esIOS, entregarArchivo: entregarArchivo, cifrarTexto: cifrarTexto, descifrarTexto: descifrarTexto, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, filaDeCampo: filaDeCampo, sinPregunta: sinPregunta, enPrueba: enPrueba, montoOk: montoOk,
     fechaTxt: fechaTxt, fechaHora: fechaHora, hora: hora, diasEntre: diasEntre, refOk: refOk, urlOk: urlOk };
 });
