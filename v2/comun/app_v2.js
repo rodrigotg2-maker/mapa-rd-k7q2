@@ -181,6 +181,69 @@
     return 'descargado';
   }
 
+  /* ===== Atajo de iOS, marcadores de Chrome y Toque posterior (preguntas reales por aviso) ===== */
+  var ARCHIVOS_ATAJO = [
+    { k: 'leer', f: 'leer.js', t: 'Script «leer» (Atajos)', d: 'Lee las preguntas visibles del aviso.' },
+    { k: 'rellenar', f: 'rellenar.js', t: 'Script «rellenar» (Atajos)', d: 'Rellena con las respuestas que le pasa el Atajo.' },
+    { k: 'mleer', f: 'marcador_leer.txt', t: 'Marcador «Leer preguntas» (Chrome)', d: 'Abre esta app con las preguntas del aviso.' },
+    { k: 'mrell', f: 'marcador_rellenar.txt', t: 'Marcador «Rellenar» (Chrome)', d: 'Rellena con lo último que copiaste desde aquí.' }];
+  var ID_OFERTA = /^[A-Za-z0-9_.:-]{1,60}$/;
+  var FUENTES_PR = { contacto: 'Tu dato de contacto', banco: 'Tus respuestas guardadas', regla: 'Regla fija', agente: 'Redactada por el agente' };
+  function escalonOk(e) { return e === 'propuesta' ? 'propuesta' : (e === 0 || e === 1 || e === 2 || e === 3) ? e : 0; }
+  /** Las preguntas reales de un aviso (lo que dejó el servidor) con su respuesta lista: {generado, items:[{id, etiqueta, respuesta, ok, fuente, motivo}]} o null. */
+  function preguntasRealesDe(p) {
+    if (!p || typeof p !== 'object') return null;
+    var rs = {};
+    arr(p.respuestas).forEach(function (r) { if (r && typeof r === 'object' && r.id != null) rs[txt(r.id)] = r; });
+    var items = arr(p.preguntas).filter(function (q) { return q && typeof q === 'object' && txt(q.etiqueta).trim(); }).slice(0, 40).map(function (q, i) {
+      var r = rs[txt(q.id)] || {};
+      return { id: txt(q.id) || ('p' + (i + 1)), etiqueta: txt(q.etiqueta).trim(), respuesta: r.ok === true ? txt(r.respuesta) : '', ok: r.ok === true, fuente: txt(r.fuente), motivo: txt(r.motivo) };
+    });
+    return items.length ? { generado: txt(p.generado), items: items } : null;
+  }
+  /** {url, token} del servidor de preguntas, tal como lo publica el VPS dentro del bloque cifrado. Sin https, sin url. */
+  function atajoDe(a) {
+    if (!a || typeof a !== 'object') return null;
+    var url = txt(a.url_api).trim().replace(/\/+$/, ''), token = txt(a.token).trim();
+    if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(url)) return null;
+    return { url: url, token: token && token.length <= 500 && !/\s/.test(token) ? token : '' };
+  }
+  /** Lo que trae el marcador «Leer» en `#preguntas=<base64url del JSON>`: {url, titulo, preguntas} saneado, o null. */
+  function marcadorDeHash(hash) {
+    var m = /^#preguntas=([A-Za-z0-9_-]{1,200000})$/.exec(txt(hash));
+    if (!m) return null;
+    try {
+      var b = m[1].replace(/-/g, '+').replace(/_/g, '/');
+      while (b.length % 4) b += '=';
+      var j = JSON.parse(dec.decode(b64d(b)));
+      var ps = arr(j && j.preguntas).filter(function (q) { return q && typeof q === 'object' && txt(q.etiqueta).trim(); }).slice(0, 40).map(function (q, i) {
+        return { id: /^[A-Za-z0-9_.:-]{1,40}$/.test(txt(q.id)) ? txt(q.id) : 'p' + (i + 1), etiqueta: txt(q.etiqueta).trim().slice(0, 600), tipo: txt(q.tipo).slice(0, 12),
+          opciones: arr(q.opciones).map(function (o) { return txt(o).slice(0, 200); }).slice(0, 60), max: typeof q.max === 'number' && q.max > 0 && q.max < 100000 ? Math.floor(q.max) : null, requerido: q.requerido !== false };
+      });
+      if (!ps.length) return null;
+      return { url: urlOk(j.url).slice(0, 600), titulo: txt(j.titulo).slice(0, 160), preguntas: ps };
+    } catch (e) { return null; }
+  }
+  /** Filas «Pregunta i de N» con su respuesta y su botón Copiar. `self` pone la copia y el estado «Copiado». */
+  function filasRespuestas(self, prefijo, lista) {
+    var n = lista.length, S = self.state;
+    return lista.map(function (p, i) {
+      var key = prefijo + ':' + i, listo = p.ok && !!p.respuesta, contacto = p.ok && !p.respuesta && p.fuente === 'contacto', copiado = !!S.copied[key];
+      return { num: 'Pregunta ' + (i + 1) + ' de ' + n, q: p.etiqueta, ans: listo ? p.respuesta : contacto ? 'Tu dato de contacto: no se guarda aquí; lo copia el Toque posterior.' : 'Sin respuesta lista: ' + (p.motivo || 'la escribes tú.'),
+        ansFg: listo ? '#1B2430' : '#8A4B0B', canCopy: listo, copy: function () { self.copy(key, p.respuesta); }, copyTxt: copiado ? 'Copiado' : 'Copiar', copyIcon: copiado ? 'check' : 'content_copy',
+        src: listo ? (FUENTES_PR[p.fuente] || '') : '', hasSrc: listo && !!FUENTES_PR[p.fuente] };
+    });
+  }
+  /** La tarjeta «Cómo responder este aviso»: 1 o 2 líneas según el escalón del portal (o null si el portal no tiene preguntas). */
+  function comoResponder(escalon, hayPreguntas) {
+    var CAP = 'Saca una captura y usa «Responder captura».';
+    if (escalon === 'propuesta') return null;
+    if (escalon === 3) return [ 'Abre el aviso en Safari y usa el Atajo «Rellenar postulación».', hayPreguntas ? 'Si algo no se llena, usa «Preparar Toque posterior».' : 'Si el portal no deja rellenar, ' + CAP.charAt(0).toLowerCase() + CAP.slice(1) ];
+    if (escalon === 2) return [ 'Abre el aviso en Chrome y toca el marcador «Leer preguntas»: vuelves aquí con las respuestas.', 'Después, en el aviso, toca el marcador «Rellenar».' ];
+    if (hayPreguntas) return [ 'Usa el Toque posterior: cada doble toque copia la siguiente respuesta.', 'Toca «Preparar Toque posterior» antes de empezar.' ];
+    return [CAP, ''];
+  }
+
   /* ===== portales ===== */
   var NOMBRES = { getonboard: 'Get on Board', laborum: 'Laborum', linkedin: 'LinkedIn', linkedinpublico: 'LinkedIn', indeed: 'Indeed', indeedconector: 'Indeed',
     trabajando: 'Trabajando', computrabajo: 'Computrabajo', workana: 'Workana', chiletrabajos: 'Chiletrabajos', bne: 'BNE', empleospublicos: 'Empleos Públicos' };
@@ -357,7 +420,8 @@
       return Object.assign({ id: ref || ('sr' + (++n)), ref: ref, sinRef: !ref, estadoReal: txt(x.estado), cargo: txt(x.titulo), empresa: txt(x.empresa), portal: nombrePortal(x.portal),
         portalKey: clavePortal(x.portal), pts: num(x.puntaje), enlace: urlOk(x.enlace), fecha: txt(x.fecha), razones: [], brechas: [], msg: '', form: [], cambio: false, motivo: '', listo: '',
         previsto: null, terminar: false, msgReq: false, avisoTxt: '', c: 0, rev: true, listaKit: false, cvPdf: cvPdfDe(x.cv_pdf),
-        modalidad: modalidadDe(x.modalidad), ubicacion: txt(x.ubicacion).slice(0, 80), region: regionOk(x.region) }, extra);
+        modalidad: modalidadDe(x.modalidad), ubicacion: txt(x.ubicacion).slice(0, 80), region: regionOk(x.region),
+        escalon: escalonOk(x.escalon), pr: preguntasRealesDe(x.preguntas_reales), rid: ID_OFERTA.test(txt(x.id)) ? txt(x.id) : '' }, extra);
     }
     function modoDe(m, key) { return m === 'asistida' || (portInfo[key] && portInfo[key].asistido === true) ? 'asist' : 'auto'; }
 
@@ -506,6 +570,7 @@
     /* --- datos y bloqueo --- */
     cargar: function () {
       var D = raiz.DATOS_MAPA;
+      this.leerMarcador();
       if (!D) { this.setState({ missing: true }); return; }
       var self = this;
       this.setState({ data: D }, function () { self.autoAbrir(); });
@@ -539,6 +604,7 @@
     entrar: async function (raw, priv) {
       this._raw = raw;
       this._tok = await leerToken(raw);
+      this._atajo = atajoDe(priv && priv.atajo);
       var M = construir(this.state.data, priv);
       this._model = M; this._items = M.items;
       var b = await descifrarBorrador(raw, lsGet(LS.borrador));
@@ -551,13 +617,14 @@
         if (self.changes(it, edits).n) recovered[id] = 1;
       });
       this.setState({ priv: priv, edits: edits, save: save, recovered: recovered, err: null });
+      if (this._marc) this.abrirMarcador();
       if (Object.keys(recovered).length) this.toast('Recuperé tus cambios sin enviar');
       if (JSON.stringify(Object.keys(be).sort()) !== JSON.stringify(Object.keys(edits).sort())) this.guardarBorrador(edits, save);
     },
     olvidar: function () {
-      olvidarClave(); this._raw = null; this._model = null; this._items = []; borrarToken(); this._tok = ''; this._cvArch = {}; this._cvErr = {};
+      olvidarClave(); this._raw = null; this._model = null; this._items = []; borrarToken(); this._tok = ''; this._atajo = null; this._marc = null; this._cvArch = {}; this._cvErr = {};
       clearTimeout(this._tsc); [LS.sel, LS.scroll, 'postV2:kit'].forEach(lsDel); this._vSel = ''; this._scrollIni = null;
-      this.setState({ priv: null, edits: {}, save: {}, recovered: {}, sel: null, sheet: null, phrase: '', err: null, busy: false, postUrl: null, open: {}, tokTxt: '', tokErr: '', repTxt: '', repCat: '' });
+      this.setState({ priv: null, marc: null, edits: {}, save: {}, recovered: {}, sel: null, sheet: null, phrase: '', err: null, busy: false, postUrl: null, open: {}, tokTxt: '', tokErr: '', repTxt: '', repCat: '' });
     },
 
     /* --- borrador local cifrado --- */
@@ -879,6 +946,75 @@
       this.toast('Se abrió GitHub en otra pestaña: toca Submit allá.');
     },
 
+    /* --- Atajo de iOS, marcadores de Chrome y Toque posterior --- */
+    atajoListo: function () { return !!(this._atajo && this._atajo.url && this._atajo.token); },
+    /** Llama al servidor de preguntas con el token del bloque cifrado. Resuelve {ok, datos} o {ok:false, status?, error} (el error ya viene en español, sin datos del pedido). */
+    servidor: async function (ruta, metodo, cuerpo) {
+      var a = this._atajo;
+      if (!a || !a.url) return { ok: false, error: 'Todavía no tengo la dirección del servidor: espera a la próxima actualización de datos.' };
+      if (!a.token) return { ok: false, error: 'Falta el token del servidor: el VPS lo publica cuando existe el archivo de secretos.' };
+      if (typeof raiz.fetch !== 'function') return { ok: false, error: 'Este navegador no puede llamar al servidor.' };
+      var r;
+      try {
+        r = await raiz.fetch(a.url + ruta, { method: metodo, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+          headers: { 'Authorization': 'Bearer ' + a.token, 'Content-Type': 'application/json' }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+      } catch (e) { return { ok: false, error: 'No pude hablar con el servidor. Revisa tu conexión.' }; }
+      var j = null; try { j = await r.json(); } catch (e) {}
+      if (r.ok) return { ok: true, datos: j };
+      var msg = r.status === 401 ? 'El servidor no aceptó el token de la app. Cuando el VPS actualice los datos se renueva; si sigue igual, revisa Ajustes · Atajos del iPhone.'
+        : r.status === 429 ? 'Llegaste al límite de pedidos por hora. Inténtalo más tarde.'
+        : r.status === 404 ? 'Esa oferta no tiene preguntas guardadas todavía.'
+        : (j && typeof j.error === 'string' && j.error.length < 200) ? j.error : 'El servidor respondió con un error (' + r.status + ').';
+      return { ok: false, status: r.status, error: msg };
+    },
+    /** «Preparar Toque posterior»: deja en el servidor las respuestas guardadas de este aviso para que cada doble toque copie la siguiente. */
+    prepararToque: async function (it) {
+      if (!it || !it.rid) { this.toast('Este aviso no trae su identificador: no puedo prepararlo.'); return; }
+      if (!this.atajoListo()) { this.toast('Falta el token del servidor: míralo en Ajustes · Atajos del iPhone.'); return; }
+      if (this.state.toqueBusy) return;
+      this.setState({ toqueBusy: it.id });
+      var r = await this.servidor('/siguiente/cargar', 'POST', { oferta_id: it.rid });
+      this.setState({ toqueBusy: null });
+      if (r.ok) { var n = r.datos && typeof r.datos.quedan === 'number' ? r.datos.quedan : 0; this.toast('Listo: ' + n + (n === 1 ? ' respuesta lista' : ' respuestas listas') + '. Cada doble toque copia la siguiente.'); }
+      else this.toast(r.error);
+    },
+    /** Ajustes · Atajos del iPhone: la URL, el token y los 4 códigos para copiar. Los códigos se bajan al abrir la hoja (iOS exige copiar dentro del toque, sin esperar la red). */
+    openAtajos: function () { this.setState({ sheet: { k: 'atajos' } }); this.cargarAtajos(); },
+    cargarAtajos: function () {
+      var self = this, t = this._atajoTxt = this._atajoTxt || {}, pid = this._atajoPid = this._atajoPid || {};
+      ARCHIVOS_ATAJO.forEach(function (a) {
+        if (t[a.k] || pid[a.k] || typeof raiz.fetch !== 'function') return;
+        pid[a.k] = true;
+        var fin = function (v) { t[a.k] = v; delete pid[a.k]; self.setState({ atTick: (self.state.atTick || 0) + 1 }); };
+        raiz.fetch(new URL('../atajo/' + a.f, raiz.location.href).href, { cache: 'no-store', credentials: 'omit' })
+          .then(function (r) { if (!r.ok) throw new Error('http'); return r.text(); }).then(fin, function () { fin(''); });
+      });
+    },
+    /** El marcador «Leer» abre la app en #preguntas=...: se guarda en memoria y se quita de la barra de direcciones (no queda en el historial de la app). */
+    leerMarcador: function () {
+      var m = marcadorDeHash(raiz.location && raiz.location.hash);
+      if (!m) return;
+      this._marc = m;
+      try { raiz.history.replaceState(null, '', raiz.location.pathname + raiz.location.search); } catch (e) {}
+    },
+    abrirMarcador: function () {
+      var m = this._marc;
+      if (!m) return;
+      this._marc = null;
+      this.setState({ sheet: { k: 'marc' }, marc: { payload: m, estado: 'cargando', res: null, error: '' } });
+      this.enviarMarcador(m);
+    },
+    enviarMarcador: async function (m) {
+      var r = await this.servidor('/preguntas', 'POST', { url: m.url, titulo: m.titulo, preguntas: m.preguntas });
+      if (this.state.marc && this.state.marc.payload === m) this.setState({ marc: { payload: m, estado: r.ok ? 'listo' : 'error', res: r.ok ? r.datos : null, error: r.ok ? '' : r.error } });
+    },
+    reintentarMarcador: function () {
+      var m = this.state.marc && this.state.marc.payload;
+      if (!m) return;
+      this.setState({ marc: { payload: m, estado: 'cargando', res: null, error: '' } });
+      this.enviarMarcador(m);
+    },
+
     /* --- token de GitHub (Ajustes) --- */
     openToken: function () { this.setState({ sheet: { k: 'tok' }, tokTxt: '', tokErr: '', tokBusy: false }); },
     guardarTokenUI: async function () {
@@ -932,15 +1068,23 @@
     itemExtras: function (it) {
       var self = this, S = this.state, ocupado = S.cvBusy === it.id;
       if (it.cvPdf && it.ref && this._raw && (!this._cvArch || this._cvArch[it.id] === undefined) && !(this._cvPid && this._cvPid[it.id])) this.prepararCV(it);    // al abrir la oferta
-      return { canReportar: !!it.ref, reportar: function () { self.openReporte(it); },
-        hasCvPdf: !!it.cvPdf && !!it.ref, cvTxt: ocupado ? 'Preparando el CV…' : 'Guardar CV', cvIcon: ocupado ? 'hourglass_top' : 'download', guardarCv: function () { self.guardarCV(it); } };
+      var como = (['preparado', 'kit_enviado'].indexOf(it.st0) >= 0 || it.modo === 'asist') ? comoResponder(it.escalon, !!it.pr) : null, busyT = S.toqueBusy === it.id;
+      var pr = {
+        hasComo: !!como, comoTit: 'Cómo responder este aviso', comoTxt: como ? como[0] : '', comoTxt2: como ? como[1] : '', hasComoTxt2: !!(como && como[1]),
+        hasPR: !!it.pr, prTit: 'Tus respuestas', prSub: it.pr ? it.pr.items.length + (it.pr.items.length === 1 ? ' pregunta' : ' preguntas') + ' de este aviso, con su respuesta lista.' : '',
+        prRows: it.pr ? filasRespuestas(self, 'pr:' + it.id, it.pr.items) : [],
+        canToque: !!it.pr, toqueTxt: busyT ? 'Preparando…' : 'Preparar Toque posterior', toqueOff: !!busyT, toque: function () { self.prepararToque(it); } };
+      return Object.assign(pr, { canReportar: !!it.ref, reportar: function () { self.openReporte(it); },
+        hasCvPdf: !!it.cvPdf && !!it.ref, cvTxt: ocupado ? 'Preparando el CV…' : 'Guardar CV', cvIcon: ocupado ? 'hourglass_top' : 'download', guardarCv: function () { self.guardarCV(it); } });
     },
     /** Valores de plantilla comunes a las dos páginas: la hoja «Reportar problema», la de Ajustes (token) y el botón de Ajustes. */
-    extraVals: function (sh0, shIt) {
+    extraVals: function (sh0, shIt) { return Object.assign(this.extraValsBase(sh0, shIt), this.atajosVals(sh0)); },
+    extraValsBase: function (sh0, shIt) {
       var self = this, S = this.state, k = sh0 && sh0.k, tok = !!this._tok, cat = S.repCat || '', n = txt(S.repTxt).length, off = !cat || !!S.repBusy;
       return {
-        sheetOn: !!shIt || k === 'tok',
-        closeSheet: function () { self.setState({ sheet: null, postUrl: null, tokTxt: '', tokErr: '', repBusy: false }); },
+        sheetOn: !!shIt || k === 'tok' || k === 'atajos' || k === 'marc',
+        closeSheet: function () { self.setState({ sheet: null, postUrl: null, tokTxt: '', tokErr: '', repBusy: false, marc: null }); },
+        openAtajos: function () { self.openAtajos(); },
         openTok: function () { self.openToken(); }, ajIcon: 'settings',
         shRep: k === 'rep' && !!shIt, repOpts: CATEGORIAS.map(function (c) { var on = cat === c[0]; return { t: c[1], bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : '#DCE2EA', ap: on ? 'true' : 'false', pick: function () { self.setState({ repCat: c[0], repErr: '' }); } }; }),
         repOtro: cat === 'otro', repVal: S.repTxt || '', repOnTxt: function (e) { self.setState({ repTxt: String(e.target.value).slice(0, MAX_REPORTE), repErr: '' }); },
@@ -953,6 +1097,54 @@
         tokEstado: tok ? 'Hay un token guardado en este teléfono, cifrado con tu frase. «Ya postulé», «Descartar» y «Reportar» se registran con un toque.'
           : 'Sin token: cada decisión abre GitHub y tocas Submit allá.'
       };
+    },
+
+    /** Valores de plantilla de las hojas «Atajos del iPhone» (Ajustes) y «Preguntas del aviso» (recepción del marcador). Siempre devuelve todas las claves. */
+    atajosVals: function (sh0) {
+      var self = this, S = this.state, k = sh0 && sh0.k, a = this._atajo, tx = this._atajoTxt || {}, m = S.marc;
+      var v = { shAtajos: k === 'atajos', shMarc: k === 'marc' && !!m, atHasUrl: false, atUrl: '', atUrlTxt: 'Copiar', atCopyUrl: function () {}, atHasTok: false, atTok: '', atTokTxt: 'Copiar', atCopyTok: function () {},
+        atFiles: [], atPasos: [], marcTit: '', marcSub: '', marcCargando: false, marcHasErr: false, marcErr: '', marcListo: false, marcNota: '', marcRows: [],
+        marcCopiarTodoTxt: 'Copiar todo', marcCopiarTodo: function () {}, marcCopiarTextoTxt: 'Copiar como texto', marcCopiarTexto: function () {}, marcReintentar: function () {} };
+      if (k === 'atajos') {
+        v.atHasUrl = !!(a && a.url);
+        v.atUrl = v.atHasUrl ? a.url : 'Todavía no hay dirección: llega con la próxima actualización de datos.';
+        v.atCopyUrl = function () { if (a && a.url) self.copy('at:url', a.url); };
+        v.atUrlTxt = S.copied['at:url'] ? 'Copiado' : 'Copiar';
+        v.atHasTok = !!(a && a.token);
+        v.atTok = v.atHasTok ? '••••••••••••••••' : 'Todavía no hay token: llega cuando existe el archivo de secretos en el VPS.';
+        v.atCopyTok = function () { if (a && a.token) self.copy('at:tok', a.token); };
+        v.atTokTxt = S.copied['at:tok'] ? 'Copiado' : 'Copiar';
+        v.atFiles = ARCHIVOS_ATAJO.map(function (f) {
+          var texto = tx[f.k], listo = typeof texto === 'string' && texto.length > 0, copiado = !!S.copied['at:' + f.k];
+          return { t: f.t, d: f.d, size: listo ? (Math.round(texto.length / 102.4) / 10) + ' KB' : texto === '' ? 'No se pudo cargar' : 'Cargando…', ready: listo, off: !listo, op: listo ? '1' : '.5',
+            copyTxt: copiado ? 'Copiado' : 'Copiar', copy: function () { if (listo) self.copy('at:' + f.k, texto); } };
+        });
+        v.atPasos = [
+          { n: 1, t: 'Copia la dirección y el token de arriba. El token es una clave: no la compartas ni la pegues en un chat.' },
+          { n: 2, t: 'Safari: en Atajos crea «Rellenar postulación» y pega «leer» y «rellenar» en las dos acciones «Ejecutar JavaScript en la página web».' },
+          { n: 3, t: 'Chrome: guarda cualquier página en Marcadores, edítala y pega el marcador en el campo de la dirección.' },
+          { n: 4, t: 'Los pasos exactos, uno por uno, están en el archivo INSTRUCCIONES.md de la carpeta panel_v2/atajo del proyecto.' }];
+      }
+      if (k === 'marc' && m) {
+        var res = m.res, pay = m.payload, porId = {};
+        if (res) arr(res.respuestas).forEach(function (r) { if (r && r.id != null) porId[txt(r.id)] = r; });
+        var lista = pay.preguntas.map(function (q) { var r = porId[q.id] || {}; return { id: q.id, etiqueta: q.etiqueta, respuesta: r.ok === true ? txt(r.respuesta) : '', ok: r.ok === true, fuente: txt(r.fuente), motivo: txt(r.motivo) }; });
+        v.marcTit = pay.titulo || 'Preguntas del aviso';
+        v.marcSub = pay.preguntas.length + (pay.preguntas.length === 1 ? ' pregunta leída' : ' preguntas leídas') + ' con el marcador.';
+        v.marcCargando = m.estado === 'cargando';
+        v.marcHasErr = m.estado === 'error'; v.marcErr = m.error || '';
+        v.marcListo = m.estado === 'listo';
+        v.marcReintentar = function () { self.reintentarMarcador(); };
+        if (v.marcListo) {
+          v.marcRows = filasRespuestas(self, 'marc', lista);
+          v.marcNota = res.modo === 'solo_copiar' ? 'Este portal no se rellena solo: copia cada respuesta y pégala tú.' : 'Toca «Copiar todo», vuelve al aviso y toca el marcador «Rellenar».';
+          var json = JSON.stringify({ modo: txt(res.modo), respuestas: lista.map(function (p) { return { id: p.id, etiqueta: p.etiqueta, respuesta: p.respuesta, ok: p.ok, motivo: p.motivo }; }) });
+          var leible = lista.map(function (p, i) { return (i + 1) + '. ' + p.etiqueta + '\n' + (p.ok && p.respuesta ? p.respuesta : '(sin respuesta lista' + (p.motivo ? ': ' + p.motivo : '') + ')'); }).join('\n\n');
+          v.marcCopiarTodoTxt = S.copied['marc:todo'] ? 'Copiado' : 'Copiar todo'; v.marcCopiarTodo = function () { self.copy('marc:todo', json); };
+          v.marcCopiarTextoTxt = S.copied['marc:txt'] ? 'Copiado' : 'Copiar como texto'; v.marcCopiarTexto = function () { self.copy('marc:txt', leible); };
+        }
+      }
+      return v;
     },
     lockVals: function () {
       var S = this.state, plen = largoFrase(S.phrase), self = this;
@@ -981,7 +1173,7 @@
     return { marcas: marcas, tab: tab, sel: sel, scroll: scroll };
   }
 
-  return { esquemaChrome: esquemaChrome, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
+  return { escalonOk: escalonOk, preguntasRealesDe: preguntasRealesDe, atajoDe: atajoDe, marcadorDeHash: marcadorDeHash, comoResponder: comoResponder, esquemaChrome: esquemaChrome, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
     abrir: abrir, largoFrase: largoFrase, claveGuardada: claveGuardada, guardarClave: guardarClave, olvidarClave: olvidarClave, cifrarBorrador: cifrarBorrador,
     descifrarBorrador: descifrarBorrador, urlV3: urlV3, tokenOk: tokenOk, guardarToken: guardarToken, leerToken: leerToken, issueDeUrl: issueDeUrl, crearIssue: crearIssue,
     issueReporte: issueReporte, reporteDe: reporteDe, abrirCV: abrirCV, CATEGORIAS: CATEGORIAS, MAX_REPORTE: MAX_REPORTE, API_ISSUES: API_ISSUES, LS_TOKEN: LS_TOKEN, esIOS: esIOS, entregarArchivo: entregarArchivo, cifrarTexto: cifrarTexto, descifrarTexto: descifrarTexto, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, filaDeCampo: filaDeCampo, sinPregunta: sinPregunta, enPrueba: enPrueba, montoOk: montoOk,
