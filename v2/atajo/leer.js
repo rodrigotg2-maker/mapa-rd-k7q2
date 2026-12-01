@@ -231,11 +231,45 @@ var AT = (function () {
     return salida;
   }
 
+  /* 01/12/2026: el campo para subir el CV (suele estar oculto tras un botón). Acepta PDF o no dice qué acepta. */
+  function campoArchivo(doc) {
+    var docs = documentos(doc, [], 0), i, j, ins, el, acepta;
+    for (i = 0; i < docs.length; i++) {
+      ins = lista(docs[i].querySelectorAll('input[type=file]'));
+      for (j = 0; j < ins.length; j++) {
+        el = ins[j];
+        acepta = String(el.getAttribute('accept') || '').toLowerCase();
+        if (el.disabled) continue;
+        if (!acepta || acepta.indexOf('pdf') >= 0 || acepta.indexOf('application') >= 0 || acepta.indexOf('*') >= 0) return el;
+      }
+    }
+    return null;
+  }
   function leer(doc) {
     var ps = campos(doc).slice(0, MAX_PREGUNTAS).map(function (c) {
       return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: c.opciones, max: c.max, requerido: c.requerido };
     });
-    return { url: String(ventana(doc).location.href).split('#')[0], titulo: recorta(doc.title, 160), preguntas: ps };
+    return { url: String(ventana(doc).location.href).split('#')[0], titulo: recorta(doc.title, 160), preguntas: ps, archivo: !!campoArchivo(doc) };
+  }
+  /* Adjunta el CV que mandó el servidor ({nombre, b64}) al campo de archivo. Devuelve el nombre si quedó puesto; si no, vacío. */
+  function adjuntar(doc, cv) {
+    var el = campoArchivo(doc), w = ventana(doc), bin, arr, i, f, dt;
+    if (!el || !cv || !cv.b64 || !cv.nombre) return '';
+    if (el.files && el.files.length) return '';
+    try {
+      bin = w.atob(String(cv.b64));
+      arr = new w.Uint8Array(bin.length);
+      for (i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      f = new w.File([arr], String(cv.nombre), { type: 'application/pdf' });
+      dt = new w.DataTransfer();
+      dt.items.add(f);
+      el.files = dt.files;
+      evento(el, 'input');
+      evento(el, 'change');
+      return el.files && el.files.length ? String(cv.nombre) : '';
+    } catch (e) {
+      return '';
+    }
   }
 
   /* ---------- rellenar ---------- */
@@ -341,12 +375,13 @@ var AT = (function () {
   }
   /** Rellena lo que trae `R` (objeto, JSON o base64 de JSON) y llama a `listo(resultado)` tras una pausa corta para que el formulario asiente los valores. */
   function rellenar(doc, R, listo) {
-    var w = ventana(doc), datos = respuestasDe(R), regs, porId = {}, hechos = [], fallos = [];
+    var w = ventana(doc), datos = respuestasDe(R), regs, porId = {}, hechos = [], fallos = [], cvPuesto = '';
     if (soloCopiar(w.location.hostname) || (datos && datos.modo === 'solo_copiar')) {
       listo({ modo: 'solo_copiar', llenadas: 0, total: 0, no_llenadas: [], aviso: 'Este portal no se rellena: copia las respuestas desde la app.' });
       return;
     }
     if (!datos) { listo({ modo: 'error', llenadas: 0, total: 0, no_llenadas: [], aviso: 'No entendí las respuestas que llegaron.' }); return; }
+    cvPuesto = adjuntar(doc, datos.cv);
     regs = campos(doc);
     regs.forEach(function (r) { porId[r.id] = r; });
     datos.respuestas.forEach(function (a) {
@@ -372,7 +407,7 @@ var AT = (function () {
           h.reg.els.forEach(function (x) { if (!/^(radio|checkbox)$/.test(String(x.type)) || x.checked) pintar(x); });
         } else fallos.push({ id: h.reg.id, etiqueta: h.reg.etiqueta, motivo: 'el formulario no aceptó el valor' });
       });
-      listo({ modo: 'rellenar', llenadas: llenadas, total: datos.respuestas.length, no_llenadas: fallos });
+      listo({ modo: 'rellenar', llenadas: llenadas, total: datos.respuestas.length, no_llenadas: fallos, cv: cvPuesto });
     }, 250);
   }
 
@@ -396,7 +431,9 @@ var AT = (function () {
   function resumen(r) {
     var t;
     if (r.modo === 'solo_copiar' || r.modo === 'error') return r.aviso;
-    t = 'Llené ' + r.llenadas + ' de ' + r.total + '.';
+    t = r.total ? 'Llené ' + r.llenadas + ' de ' + r.total + '.' : '';
+    if (r.cv) t += (t ? ' ' : '') + 'Adjunté ' + r.cv + '.';
+    if (!t) t = 'No había preguntas para llenar.';
     if (r.no_llenadas.length) t += ' Faltan: ' + r.no_llenadas.slice(0, 4).map(function (f) { return f.etiqueta.slice(0, 40); }).join('; ') + (r.no_llenadas.length > 4 ? '...' : '') + '.';
     return t + ' Revisa y toca Enviar tú.';
   }
