@@ -140,6 +140,21 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px"><span style="font-size:15px;font-weight:800">2 · Adjunta este CV</span><div style="display:flex;gap:10px;align-items:center;background:#F6F8FB;border-radius:12px;padding:10px 12px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#B3263A">picture_as_pdf</span><div style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis">{{ R.cv }}</span><span style="font-size:12px;color:#5A6472">El archivo te llega por Telegram</span></div></div><sc-if value="{{ R.hasCvPdf }}"><button onClick="{{ R.guardarCv }}" style="min-height:46px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:19px;line-height:1">{{ R.cvIcon }}</span>{{ R.cvTxt }}</button></sc-if></div>
 </sc-if>
 
+<sc-if value="{{ R.hasComo }}"><div style="background:#F7F1E7;color:#5C4A26;border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;gap:10px;align-items:flex-start"><span style="font-family:'Material Symbols Rounded';line-height:1;font-size:21px;line-height:1.1;color:#8C6A2E">tips_and_updates</span><div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:15px;font-weight:800;color:#2C3E50">{{ R.comoTit }}</span><span style="font-size:13.5px;line-height:1.45;text-wrap:pretty">{{ R.comoTxt }}</span><sc-if value="{{ R.hasComoTxt2 }}"><span style="font-size:13px;line-height:1.45;color:#6B5A36;text-wrap:pretty">{{ R.comoTxt2 }}</span></sc-if></div></div>
+<sc-if value="{{ R.canToque }}"><button onClick="{{ R.toque }}" disabled="{{ R.toqueOff }}" style="min-height:46px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';line-height:1;font-size:19px">touch_app</span>{{ R.toqueTxt }}</button></sc-if>
+</div></sc-if>
+
+<sc-if value="{{ R.hasPR }}"><div style="background:#fff;border-radius:18px;overflow:hidden">
+<div style="padding:14px 16px 10px;display:flex;flex-direction:column;gap:2px"><span style="font-size:15px;font-weight:800">{{ R.prTit }}</span><span style="font-size:12.5px;color:#5A6472">{{ R.prSub }}</span></div>
+<sc-for list="{{ R.prRows }}" as="pq" hint-placeholder-count="5">
+<div style="padding:14px 16px;border-top:1px solid #EEF1F5;display:flex;flex-direction:column;gap:8px">
+<span style="font-size:11.5px;font-weight:800;color:#5A6472">{{ pq.num }}</span>
+<span style="font-size:14.5px;font-weight:700;line-height:1.4;text-wrap:pretty">{{ pq.q }}</span>
+<span style="font-size:14px;line-height:1.5;color:{{ pq.ansFg }};white-space:pre-wrap;text-wrap:pretty">{{ pq.ans }}</span>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:12px;color:#5A6472">{{ pq.src }}</span><sc-if value="{{ pq.canCopy }}"><button onClick="{{ pq.copy }}" style="min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid #DCE2EA;background:#fff;color:#2C3E50;font-size:13px;font-weight:700;display:flex;gap:6px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';line-height:1;font-size:17px">{{ pq.copyIcon }}</span>{{ pq.copyTxt }}</button></sc-if></div>
+</div></sc-for></div></sc-if>
+
 <sc-if value="{{ R.showMsgFull }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:15px;font-weight:800">{{ R.msgTit }}</span><sc-if value="{{ R.M.changed }}"><span style="display:inline-flex;gap:4px;align-items:center;font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:#2C3E50;color:#fff"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">edit</span>Cambiado por ti</span></sc-if></div>
 <textarea value="{{ R.M.val }}" onChange="{{ R.M.onText }}" style="min-height:{{ R.msgH }};resize:vertical;box-sizing:border-box;width:100%;border:1.5px solid {{ R.M.bd }};border-radius:12px;padding:12px;font-size:15px;line-height:1.5;color:#1B2430;outline:0;background:#fff"></textarea>
@@ -296,6 +311,45 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <sc-if value="{{ tokHasErr }}"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13px;font-weight:700;line-height:1.4;color:#B3263A"><span style="font-family:'Material Symbols Rounded';font-size:17px;line-height:1.1">block</span>{{ tokErr }}</div></sc-if>
 <div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button onClick="{{ closeSheet }}" style="min-height:50px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Cerrar</button><button onClick="{{ tokSave }}" disabled="{{ tokSaveOff }}" style="opacity:{{ tokSaveOp }};min-height:50px;border:0;border-radius:14px;background:#2C3E50;color:#fff;font-size:15px;font-weight:800;cursor:pointer">{{ tokSaveTxt }}</button></div>
 <sc-if value="{{ tokHas }}"><button onClick="{{ tokQuitar }}" style="min-height:44px;border:0;background:transparent;color:#B3263A;font-size:13.5px;font-weight:700;text-decoration:underline;cursor:pointer">Quitar el token de este teléfono</button></sc-if>
+<button onClick="{{ openAtajos }}" style="min-height:48px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';line-height:1;font-size:20px">bolt</span>Atajos del iPhone</button>
+</sc-if>
+<sc-if value="{{ shAtajos }}">
+<span style="font-size:19px;font-weight:800;line-height:1.25">Atajos del iPhone</span>
+<span style="font-size:14px;color:#3C4552;line-height:1.45">Con esto armas el Atajo de Safari y los marcadores de Chrome. Se copian desde aquí: no pasan por ningún chat.</span>
+<div style="display:flex;flex-direction:column;gap:12px;max-height:56vh;overflow-y:auto;-webkit-overflow-scrolling:touch">
+<div style="display:flex;flex-direction:column;gap:8px;background:#F6F8FB;border-radius:12px;padding:12px">
+<span style="font-size:13px;font-weight:800">Dirección del servidor</span>
+<div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span style="font-size:13px;line-height:1.4;word-break:break-all;font-family:ui-monospace,Consolas,monospace">{{ atUrl }}</span><sc-if value="{{ atHasUrl }}"><button onClick="{{ atCopyUrl }}" style="flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid #2C3E50;background:#fff;color:#2C3E50;font-size:13px;font-weight:800;cursor:pointer">{{ atUrlTxt }}</button></sc-if></div>
+<span style="font-size:13px;font-weight:800;margin-top:4px">Token</span>
+<div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span style="font-size:13px;line-height:1.4;word-break:break-all;font-family:ui-monospace,Consolas,monospace">{{ atTok }}</span><sc-if value="{{ atHasTok }}"><button onClick="{{ atCopyTok }}" style="flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid #2C3E50;background:#fff;color:#2C3E50;font-size:13px;font-weight:800;cursor:pointer">{{ atTokTxt }}</button></sc-if></div>
+</div>
+<sc-for list="{{ atFiles }}" as="af" hint-placeholder-count="4">
+<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;border:1.5px solid #EEF1F5;border-radius:12px;padding:10px 12px"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:13.5px;font-weight:800">{{ af.t }}</span><span style="font-size:12.5px;color:#5A6472;line-height:1.35">{{ af.d }} · {{ af.size }}</span></div><button onClick="{{ af.copy }}" disabled="{{ af.off }}" style="flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid #2C3E50;background:#fff;color:#2C3E50;font-size:13px;font-weight:800;cursor:pointer;opacity:{{ af.op }}">{{ af.copyTxt }}</button></div>
+</sc-for>
+<div style="display:flex;flex-direction:column;gap:8px;background:#F6F8FB;border-radius:12px;padding:12px">
+<sc-for list="{{ atPasos }}" as="ap" hint-placeholder-count="4"><div style="display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.4"><span style="width:24px;height:24px;flex:none;border-radius:50%;background:#2C3E50;color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center">{{ ap.n }}</span>{{ ap.t }}</div></sc-for>
+</div>
+</div>
+<button onClick="{{ closeSheet }}" style="min-height:50px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Cerrar</button>
+</sc-if>
+<sc-if value="{{ shMarc }}">
+<span style="font-size:19px;font-weight:800;line-height:1.25">{{ marcTit }}</span>
+<span style="font-size:14px;color:#3C4552;line-height:1.45">{{ marcSub }}</span>
+<sc-if value="{{ marcCargando }}"><div style="display:flex;gap:10px;align-items:center"><span style="font-family:'Material Symbols Rounded';line-height:1;font-size:22px;color:#5A6472;display:inline-block;animation:amSpin 1.6s linear infinite">progress_activity</span><span style="font-size:14px;font-weight:700;line-height:1.4;color:#3C4552">Pidiendo las respuestas al servidor…</span></div></sc-if>
+<sc-if value="{{ marcHasErr }}"><div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:6px;align-items:flex-start;font-size:13.5px;font-weight:700;line-height:1.4;color:#B3263A"><span style="font-family:'Material Symbols Rounded';line-height:1;font-size:17px;line-height:1.1">block</span>{{ marcErr }}</div><button onClick="{{ marcReintentar }}" style="min-height:46px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14px;font-weight:800;cursor:pointer">Reintentar</button></div></sc-if>
+<sc-if value="{{ marcListo }}">
+<span style="font-size:13px;color:#5A6472;line-height:1.45">{{ marcNota }}</span>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button onClick="{{ marcCopiarTodo }}" style="min-height:48px;border:0;border-radius:12px;background:#2C3E50;color:#fff;font-size:14.5px;font-weight:800;cursor:pointer">{{ marcCopiarTodoTxt }}</button><button onClick="{{ marcCopiarTexto }}" style="min-height:48px;border:1.5px solid #2C3E50;border-radius:12px;background:#fff;color:#2C3E50;font-size:14px;font-weight:800;cursor:pointer">{{ marcCopiarTextoTxt }}</button></div>
+<div style="max-height:44vh;overflow-y:auto;-webkit-overflow-scrolling:touch;border:1.5px solid #EEF1F5;border-radius:12px">
+<sc-for list="{{ marcRows }}" as="mq" hint-placeholder-count="5">
+<div style="padding:12px 14px;border-top:1px solid #EEF1F5;display:flex;flex-direction:column;gap:6px">
+<span style="font-size:11.5px;font-weight:800;color:#5A6472">{{ mq.num }}</span>
+<span style="font-size:14px;font-weight:700;line-height:1.4;text-wrap:pretty">{{ mq.q }}</span>
+<span style="font-size:13.5px;line-height:1.5;color:{{ mq.ansFg }};white-space:pre-wrap;text-wrap:pretty">{{ mq.ans }}</span>
+<sc-if value="{{ mq.canCopy }}"><button onClick="{{ mq.copy }}" style="align-self:flex-start;min-height:40px;padding:0 12px;border-radius:10px;border:1.5px solid #DCE2EA;background:#fff;color:#2C3E50;font-size:13px;font-weight:700;display:flex;gap:6px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';line-height:1;font-size:17px">{{ mq.copyIcon }}</span>{{ mq.copyTxt }}</button></sc-if>
+</div></sc-for></div>
+</sc-if>
+<button onClick="{{ closeSheet }}" style="min-height:50px;border:1.5px solid #DCE2EA;border-radius:14px;background:#fff;color:#3C4552;font-size:14.5px;font-weight:700;cursor:pointer">Cerrar</button>
 </sc-if>
 </div>
 </div></sc-if>
@@ -461,7 +515,7 @@ class Component extends DCLogic {
         kit, kitBanner: st === 'kit_enviado' ? 'Este portal pide tu RUT: termina allá. Tu kit: 2 minutos.' : 'Este portal no permite postular en automático. Tu kit: 2 minutos.',
         abrirTxt: it.portal === 'LinkedIn' ? 'Abrir en la app de LinkedIn' : 'Abrir la oferta en ' + it.portal, abrirOferta: verAviso, hasEnlace: kit && !!it.enlace, copiarEnlace: () => this.copy('enlace:' + it.id, it.enlace || ''), copiarEnlaceTxt: S.copied['enlace:' + it.id] ? 'Enlace copiado' : 'Copiar enlace', copiarEnlaceIcon: S.copied['enlace:' + it.id] ? 'check' : 'link', cv: cvQ ? cvQ.v : '',
         msgTit: kit ? '3 · Copia tu mensaje' : 'Mensaje', msgH: '170px',
-        formTit: kit ? '4 · Tus respuestas' : 'Formulario del portal', formSub: kit ? 'Cópialas una a una en el portal.' : nPreg + ' preguntas, en el orden del portal',
+        formTit: kit ? '4 · Tus respuestas' : 'Formulario del portal', formSub: kit ? ('Cópialas una a una en el portal. Son las respuestas estándar' + (it.pr ? '; las de este aviso están arriba.' : '.')) : nPreg + ' preguntas, en el orden del portal',
         M: { ...msgRow, copy: () => this.copy(mk, msgVal), copyTxt: S.copied[mk] ? 'Copiado' : 'Copiar', copyIcon: S.copied[mk] ? 'check' : 'content_copy' },
         rows, rowGroups, sum: [], notes, hasNotes: notes.length > 0, hasMain: !!main, main: mainS, hasPre: !!pre, pre: pre || {}, sec, cols: main ? '1fr 2fr' : '1fr',
         hasCnt: full && !kit && ch.n > 0, cntTxt: 'Tu edición: ' + ch.len.toLocaleString('es-CL') + ' / ' + this.TOT.toLocaleString('es-CL') + ' caracteres', cntFg: over ? '#B3263A' : near ? '#C0680E' : '#8B95A3' };
