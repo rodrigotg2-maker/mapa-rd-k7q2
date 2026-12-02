@@ -183,6 +183,7 @@
 
   /* ===== Atajo de iOS, marcadores de Chrome y Toque posterior (preguntas reales por aviso) ===== */
   var ARCHIVOS_ATAJO = [
+    { k: 'estudiar', f: 'estudiar.js', t: 'Script «preparar oferta» (Atajos)', d: 'Estudia el aviso y arma tu CV ajustado. No rellena nada.' },
     { k: 'leer', f: 'leer.js', t: 'Script «leer» (Atajos)', d: 'Lee las preguntas visibles del aviso.' },
     { k: 'rellenar', f: 'rellenar.js', t: 'Script «rellenar» (Atajos)', d: 'Rellena con las respuestas que le pasa el Atajo.' },
     { k: 'mleer', f: 'marcador_leer.txt', t: 'Marcador «Leer preguntas» (Chrome)', d: 'Abre esta app con las preguntas del aviso.' },
