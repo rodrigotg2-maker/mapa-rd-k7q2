@@ -7,8 +7,9 @@
 var AT = (function () {
   var TIPOS_OMITIDOS = { password: 1, file: 1, hidden: 1, submit: 1, button: 1, reset: 1, image: 1, search: 1, range: 1, color: 1 };
   var NOMBRES_OMITIDOS = /^(q|s|query|search|keyword|keywords|buscar|busqueda|login|usuario|username|user|password|pass|passwd|contrasena|clave)$/;
-  /* F-014 (01/12/2026): Indeed web sí se rellena; LinkedIn nunca */
-  var SOLO_COPIAR = /(^|\.)(linkedin\.com|lnkd\.in)$/;
+  /* F-014 (01/12/2026): Indeed web sí se rellena. F-017 (01/12/2026, Rodrigo): LinkedIn en Safari también (él toca Siguiente y Enviar).
+     Queda el mecanismo por si un portal vuelve a prohibirse: hoy ningún host es solo copiar. */
+  var SOLO_COPIAR = /(?!)/;
   var MAX_PREGUNTAS = 40;
 
   function norm(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
@@ -245,11 +246,43 @@ var AT = (function () {
     }
     return null;
   }
+  /* F-017 (01/12/2026): el aviso que se ve en la página (cargo, empresa y descripción) para que el agente estudie el cargo antes de responder.
+     Primero el JobPosting de schema.org (lo traen Indeed, LinkedIn, Trabajando y muchos sitios de empresas); si no, el texto visible principal. */
+  var MAX_TEXTO_AVISO = 12000;
+  function textoDeHtml(doc, html) {
+    var d;
+    if (!html) return '';
+    try { d = new (ventana(doc).DOMParser)().parseFromString(String(html), 'text/html'); } catch (e) { return norm(String(html).replace(/<[^>]*>/g, ' ')); }
+    return norm(d.body ? d.body.textContent : '');
+  }
+  function nombreDe(x) { return typeof x === 'string' ? x : (x && typeof x === 'object' ? String(x.name || '') : ''); }
+  function avisoDe(doc) {
+    var r = { titulo: '', empresa: '', texto: '' }, nodos = lista(doc.querySelectorAll('script[type="application/ld+json"]')), i, j, k, xs, x, raiz;
+    for (i = 0; i < nodos.length && !r.texto; i++) {
+      try { j = JSON.parse(nodos[i].textContent || ''); } catch (e) { continue; }
+      xs = Array.isArray(j) ? j : (j && Array.isArray(j['@graph']) ? j['@graph'] : [j]);
+      for (k = 0; k < xs.length; k++) {
+        x = xs[k];
+        if (x && (x['@type'] === 'JobPosting' || (Array.isArray(x['@type']) && x['@type'].indexOf('JobPosting') >= 0))) {
+          r.titulo = recorta(x.title, 160);
+          r.empresa = recorta(nombreDe(x.hiringOrganization), 120);
+          r.texto = recorta(textoDeHtml(doc, x.description), MAX_TEXTO_AVISO);
+          break;
+        }
+      }
+    }
+    if (r.texto.length < 300) {
+      raiz = doc.querySelector('main, article, [role=main]') || doc.body;
+      r.texto = recorta(raiz ? (raiz.innerText || raiz.textContent || '') : '', MAX_TEXTO_AVISO);
+    }
+    return r;
+  }
   function leer(doc) {
     var ps = campos(doc).slice(0, MAX_PREGUNTAS).map(function (c) {
       return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: c.opciones, max: c.max, requerido: c.requerido };
-    });
-    return { url: String(ventana(doc).location.href).split('#')[0], titulo: recorta(doc.title, 160), preguntas: ps, archivo: !!campoArchivo(doc) };
+    }), av;
+    try { av = avisoDe(doc); } catch (e) { av = { titulo: '', empresa: '', texto: '' }; }
+    return { url: String(ventana(doc).location.href).split('#')[0], titulo: recorta(doc.title, 160), preguntas: ps, archivo: !!campoArchivo(doc), aviso: av };
   }
   /* Adjunta el CV que mandó el servidor ({nombre, b64}) al campo de archivo. Devuelve el nombre si quedó puesto; si no, vacío. */
   function adjuntar(doc, cv) {
@@ -407,7 +440,7 @@ var AT = (function () {
           h.reg.els.forEach(function (x) { if (!/^(radio|checkbox)$/.test(String(x.type)) || x.checked) pintar(x); });
         } else fallos.push({ id: h.reg.id, etiqueta: h.reg.etiqueta, motivo: 'el formulario no aceptó el valor' });
       });
-      listo({ modo: 'rellenar', llenadas: llenadas, total: datos.respuestas.length, no_llenadas: fallos, cv: cvPuesto });
+      listo({ modo: 'rellenar', llenadas: llenadas, total: datos.respuestas.length, no_llenadas: fallos, cv: cvPuesto, mensaje: norm(datos.mensaje).slice(0, 300) });
     }, 250);
   }
 
@@ -433,6 +466,7 @@ var AT = (function () {
     if (r.modo === 'solo_copiar' || r.modo === 'error') return r.aviso;
     t = r.total ? 'Llené ' + r.llenadas + ' de ' + r.total + '.' : '';
     if (r.cv) t += (t ? ' ' : '') + 'Adjunté ' + r.cv + '.';
+    if (!t && r.mensaje) return r.mensaje;
     if (!t) t = 'No había preguntas para llenar.';
     if (r.no_llenadas.length) t += ' Faltan: ' + r.no_llenadas.slice(0, 4).map(function (f) { return f.etiqueta.slice(0, 40); }).join('; ') + (r.no_llenadas.length > 4 ? '...' : '') + '.';
     return t + ' Revisa y toca Enviar tú.';
