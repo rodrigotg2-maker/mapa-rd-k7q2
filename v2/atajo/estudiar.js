@@ -42,7 +42,7 @@ var AT = (function () {
     return recorta(t, 600);
   }
   function labelFor(el) {
-    var doc = el.ownerDocument, ls = lista(doc.getElementsByTagName('label')), i;
+    var doc = el.getRootNode(), ls = lista(doc.querySelectorAll('label')), i;
     if (!el.id) return '';
     for (i = 0; i < ls.length; i++) if (ls[i].htmlFor === el.id) return textoSinControles(ls[i]);
     return '';
@@ -52,7 +52,7 @@ var AT = (function () {
     return l ? textoSinControles(l) : '';
   }
   function porIds(el, ids) {
-    var doc = el.ownerDocument;
+    var doc = el.getRootNode();
     return norm(String(ids || '').split(/\s+/).map(function (id) { var n = id ? doc.getElementById(id) : null; return n ? textoSinControles(n) : ''; }).join(' '));
   }
   function tieneControles(n) { return !!(n.querySelector && n.querySelector('input,select,textarea')) || /^(input|select|textarea|button|script|style)$/i.test(n.tagName); }
@@ -90,6 +90,7 @@ var AT = (function () {
     if (!t) t = textoPrevio(el);
     if (!t) t = norm(el.getAttribute('placeholder'));
     if (!t) t = norm(el.getAttribute('title'));
+    if (!t) t = norm(el.getAttribute('autocomplete') || el.name || el.id);
     return t;
   }
   function etiquetaGrupo(contenedor, primero) {
@@ -145,13 +146,14 @@ var AT = (function () {
     if (tag === 'input') {
       t = String(el.type || 'text').toLowerCase();
       if (TIPOS_OMITIDOS[t]) return false;
-      if (el.readOnly && t !== 'checkbox' && t !== 'radio') return false;
+      if (el.readOnly && t !== 'checkbox' && t !== 'radio' && !/fecha|date/.test(plano(etiquetaDe(el)))) return false;
     }
     ac = String(el.getAttribute('autocomplete') || '').toLowerCase();
     if (/(^|\s)(username|current-password|new-password|one-time-code)/.test(ac)) return false;
     nom = plano(el.getAttribute('name') || '');
     if (NOMBRES_OMITIDOS.test(nom) || NOMBRES_OMITIDOS.test(plano(el.id || ''))) return false;
     if (enZonaAjena(el)) return false;
+    if (/crear alerta|job alert|newsletter|suscrib|filtrar ofertas|buscar empleo/.test(plano(etiquetaDe(el) + ' ' + el.name + ' ' + el.id))) return false;
     return visible(el) || (/^(radio|checkbox)$/.test(String(el.type)) && visibleVinculada(el));
   }
 
@@ -171,10 +173,22 @@ var AT = (function () {
     }
     return hoja;
   }
+  function raices(doc) {
+    var out = [];
+    function visita(r) { out.push(r); lista(r.querySelectorAll('*')).forEach(function (e) { if (e.shadowRoot) visita(e.shadowRoot); }); }
+    documentos(doc, [], 0).forEach(visita);
+    return out;
+  }
+  function formato(el) {
+    var f = {};
+    ['pattern', 'maxlength', 'min', 'max', 'inputmode', 'placeholder', 'type'].forEach(function (k) { var v = el.getAttribute(k); if (v !== null) f[k] = recorta(v, 300); });
+    f.type = el.type || (el.isContentEditable ? 'contenteditable' : el.getAttribute('role') || el.tagName.toLowerCase());
+    return f;
+  }
   function campoSimple(d, el, k, tag) {
     var crudo = etiquetaDe(el), et = limpiaEtiqueta(crudo), tp = String(el.type || '').toLowerCase(), reg;
     if (!et) return null;
-    reg = { doc: d, els: [el], etiqueta: et, requerido: !!(el.required || el.getAttribute('aria-required') === 'true' || /\*/.test(crudo)),
+    reg = { doc: el.ownerDocument, formato: formato(el), els: [el], etiqueta: et, requerido: !!(el.required || el.getAttribute('aria-required') === 'true' || /\*/.test(crudo)),
       opciones: [], max: (el.maxLength > 0 && el.maxLength < 100000) ? el.maxLength : null, base: el.id ? 'i_' + limpioId(el.id) : el.name ? 'n_' + limpioId(el.name) : 'x' + k };
     if (tag === 'select') {
       reg.tipo = el.multiple ? 'casillas' : 'seleccion';
@@ -185,6 +199,11 @@ var AT = (function () {
         if (reg.opciones.length < 60) reg.opciones.push(recorta(tx, 200));
         reg.nodos.push(o);
       });
+    } else if (el.getAttribute('role') === 'combobox' || el.getAttribute('role') === 'listbox') {
+      reg.tipo = 'seleccion';
+      var root = el.getRootNode(), ids = el.getAttribute('aria-controls') || el.getAttribute('aria-owns'), box = ids ? root.getElementById(ids) : el;
+      reg.nodos = box ? lista(box.querySelectorAll('[role=option]')) : [];
+      reg.opciones = reg.nodos.map(function (n) { return norm(n.textContent); }).filter(function (t) { return t && !/^(seleccione|selecciona|choose|select)/i.test(t); });
     } else if (tp === 'number' || /^(numeric|decimal)$/.test(String(el.getAttribute('inputmode') || ''))) reg.tipo = 'numero';
     else reg.tipo = 'texto';
     return reg;
@@ -199,7 +218,7 @@ var AT = (function () {
       base: (gr.tipo === 'radio' ? 'r_' : 'c_') + limpioId(el0.name || el0.id || 'x' + gr.k) };
   }
   function campos(doc) {
-    var docs = documentos(doc, [], 0), salida = [], usados = {};
+    var docs = raices(doc), salida = [], usados = {};
     function unico(base) {
       var id = base, n = 2;
       while (usados[id]) { id = base.slice(0, 34) + '_' + n; n++; }
@@ -207,9 +226,10 @@ var AT = (function () {
       return id;
     }
     docs.forEach(function (d, di) {
-      var pref = di > 0 ? 'f' + di + '_' : '', fusion = [], grupos = {}, formas = lista(d.forms);
-      lista(d.querySelectorAll('textarea,input,select')).forEach(function (el, k) {
+      var pref = di > 0 ? 'f' + di + '_' : '', fusion = [], grupos = {}, formas = lista(d.forms || []);
+      lista(d.querySelectorAll('textarea,input,select,[role=combobox],[role=listbox],[contenteditable=true]')).forEach(function (el, k) {
         var tag = el.tagName.toLowerCase(), tipo = String(el.type || '').toLowerCase(), clave, cont, g;
+        if (el.getAttribute('role') === 'listbox' && el.id && lista(d.querySelectorAll('[role=combobox]')).some(function (c) { return c.getAttribute('aria-controls') === el.id || c.getAttribute('aria-owns') === el.id; })) return;
         if (!util(el)) return;
         if (tipo === 'radio' || tipo === 'checkbox') {
           cont = el.closest ? el.closest('fieldset,[role=radiogroup],[role=group]') : null;
@@ -234,12 +254,14 @@ var AT = (function () {
 
   /* 01/12/2026: el campo para subir el CV (suele estar oculto tras un botón). Acepta PDF o no dice qué acepta. */
   function campoArchivo(doc) {
-    var docs = documentos(doc, [], 0), i, j, ins, el, acepta;
+    var docs = raices(doc), i, j, ins, el, acepta, et;
     for (i = 0; i < docs.length; i++) {
       ins = lista(docs[i].querySelectorAll('input[type=file]'));
       for (j = 0; j < ins.length; j++) {
         el = ins[j];
         acepta = String(el.getAttribute('accept') || '').toLowerCase();
+        et = plano(etiquetaDe(el) + ' ' + el.name + ' ' + el.id);
+        if (/carta|cover|letter|certificado|foto|portfolio/.test(et) || !/cv|curricul|resume/.test(et)) continue;
         if (el.disabled) continue;
         if (!acepta || acepta.indexOf('pdf') >= 0 || acepta.indexOf('application') >= 0 || acepta.indexOf('*') >= 0) return el;
       }
@@ -279,10 +301,12 @@ var AT = (function () {
   }
   function leer(doc) {
     var ps = campos(doc).slice(0, MAX_PREGUNTAS).map(function (c) {
-      return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: c.opciones, max: c.max, requerido: c.requerido };
+      return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: c.opciones, max: c.max, requerido: c.requerido, formato: c.formato || {} };
     }), av;
     try { av = avisoDe(doc); } catch (e) { av = { titulo: '', empresa: '', texto: '' }; }
-    return { url: String(ventana(doc).location.href).split('#')[0], titulo: recorta(doc.title, 160), preguntas: ps, archivo: !!campoArchivo(doc), aviso: av };
+    var archivos = [];
+    raices(doc).forEach(function (root) { lista(root.querySelectorAll('input[type=file]')).forEach(function (el) { if (!el.disabled) archivos.push({ etiqueta: etiquetaDe(el) || el.name || 'Archivo', tipo: 'archivo', destino: el === campoArchivo(doc) ? 'cv' : /carta|cover|letter/.test(plano(etiquetaDe(el) + ' ' + el.name + ' ' + el.id)) ? 'carta' : 'otro', requerido: !!el.required, formato: formato(el), accept: el.accept || '' }); }); });
+    return { url: String(ventana(doc).location.href).split('#')[0], titulo: recorta(doc.title, 160), preguntas: ps, archivos: archivos, archivo: !!campoArchivo(doc), aviso: av };
   }
   /* Adjunta el CV que mandó el servidor ({nombre, b64}) al campo de archivo. Devuelve el nombre si quedó puesto; si no, vacío. */
   function adjuntar(doc, cv) {
@@ -293,6 +317,7 @@ var AT = (function () {
       bin = w.atob(String(cv.b64));
       arr = new w.Uint8Array(bin.length);
       for (i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      if (arr.length > 5 * 1024 * 1024) return '';
       f = new w.File([arr], String(cv.nombre), { type: 'application/pdf' });
       dt = new w.DataTransfer();
       dt.items.add(f);
@@ -322,6 +347,7 @@ var AT = (function () {
   function setterNativo(el, v) {
     var w = ventana(el.ownerDocument), tag = el.tagName;
     var proto = tag === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : tag === 'SELECT' ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype;
+    if (el.isContentEditable) { el.textContent = v; return; }
     var d = Object.getOwnPropertyDescriptor(proto, 'value');
     if (d && d.set) d.set.call(el, v); else el.value = v;
   }
@@ -335,10 +361,11 @@ var AT = (function () {
   }
   function mismoValor(el, v) {
     if (el.type === 'number') return Number(el.value) === Number(String(v).replace(',', '.')) || el.value === String(v);
-    return norm(el.value) === norm(v);
+    return norm(el.isContentEditable ? el.textContent : el.value) === norm(v);
   }
   function elegirOpcion(opciones, texto) {
     var t = plano(texto), i, o;
+    if (!t || /^(seleccione|selecciona|choose|select)/.test(t)) return null;
     for (i = 0; i < opciones.length; i++) if (plano(opciones[i].text) === t) return opciones[i];
     for (i = 0; i < opciones.length; i++) if (plano(opciones[i].value) === t) return opciones[i];
     for (i = 0; i < opciones.length; i++) {
@@ -365,13 +392,55 @@ var AT = (function () {
     if (Array.isArray(R)) R = { respuestas: R };
     return R && Array.isArray(R.respuestas) ? R : null;
   }
+  function soloDigitos(f) {
+    return f.inputmode === 'numeric' || /^(?:\[0-9\]|\\d)(?:[+*]|\{[0-9]+(?:,[0-9]*)?\})?$/.test(f.pattern || '');
+  }
+  function valorFormato(reg, texto, alternativo) {
+    var el = reg.els[0], f = reg.formato || {}, t = String(texto), m;
+    if (/fecha|date/.test(plano(reg.etiqueta)) || f.type === 'date') {
+      m = t.match(/^(\d{4})[-/.](\d{2})[-/.](\d{2})$/);
+      if (!m) { var n = t.match(/^(\d{2})[-/.](\d{2})[-/.](\d{4})$/); if (n) m = [t, n[3], n[2], n[1]]; }
+      if (m && alternativo && f.type !== 'date') return m[1] + '-' + m[2] + '-' + m[3];
+      if (m) return f.type === 'date' || /yyyy|aaaa/.test(plano(f.placeholder).slice(0, 4)) ? m[1] + '-' + m[2] + '-' + m[3] : m[3] + (f.placeholder && f.placeholder.indexOf('-') >= 0 ? '-' : '/') + m[2] + (f.placeholder && f.placeholder.indexOf('-') >= 0 ? '-' : '/') + m[1];
+    }
+    if (/rut|run|documento/.test(plano(reg.etiqueta)) && alternativo) return t.replace(/[.\s]/g, '');
+    if (soloDigitos(f) || (alternativo && reg.tipo === 'numero')) {
+      if (/telefono|celular|rut|run|documento/.test(plano(reg.etiqueta))) return t.replace(/[.\s+()-]/g, '');
+      return /^[+-]?[0-9]{1,3}(?:[.\s][0-9]{3})+$/.test(t) ? t.replace(/[.\s]/g, '') : t.replace(/\s/g, '').replace(/^\+/, '');
+    }
+    return t;
+  }
+  function problema(reg) {
+    var el = reg.els[0], vacio, msg = '';
+    if (reg.tipo === 'radio' || reg.tipo === 'casillas') vacio = !reg.els.some(function (e) { return e.checked; });
+    else vacio = !norm(el.isContentEditable ? el.textContent : el.value || el.getAttribute('aria-valuetext'));
+    if (el.readOnly) return 'calendario de solo lectura: complétalo tú';
+    if (reg.requerido && vacio) return 'campo requerido vacío';
+    reg.els.forEach(function (e) {
+      if (e.getAttribute('aria-invalid') === 'true' || (e.validity && !e.validity.valid)) msg = 'el formulario rechaza el formato';
+      var ids = e.getAttribute('aria-errormessage') || e.getAttribute('aria-describedby');
+      if (ids) String(ids).split(/\s+/).forEach(function (id) { var n = e.getRootNode().getElementById(id); if (n && visible(n) && /error|invalid|solo acepta|hasta \d|obligatorio/i.test(n.textContent)) msg = recorta(n.textContent, 100); });
+      var cont = e.parentElement;
+      if (cont) lista(cont.querySelectorAll('[role=alert],.field-error,.error-message')).forEach(function (n) { if (visible(n) && norm(n.textContent)) msg = recorta(n.textContent, 100); });
+    });
+    return msg;
+  }
   function aplicar(reg, texto) {
     var el = reg.els[0], op, partes, i, pos, t, o, unico, sino;
     if (reg.tipo === 'texto' || reg.tipo === 'numero') {
+      if (el.readOnly) return null;
+      texto = valorFormato(reg, texto, false);
       escribir(el, texto);
       return function () { return mismoValor(el, texto); };
     }
     if (reg.tipo === 'seleccion') {
+      if (el.getAttribute('role') === 'combobox' || el.getAttribute('role') === 'listbox') {
+        op = (reg.nodos || []).filter(function (n) { return plano(n.textContent) === plano(texto); })[0];
+        if (!op || /^(seleccione|selecciona|choose|select)/.test(plano(texto))) return null;
+        if (op.tagName === 'BUTTON' && op.type !== 'button') return null;
+        op.click();
+        return function () { return op.getAttribute('aria-selected') === 'true' || plano(el.value || el.getAttribute('aria-valuetext') || el.textContent) === plano(texto); };
+      }
       op = elegirOpcion(reg.nodos || [], texto);
       if (!op) return null;
       escribir(el, op.value);
@@ -427,20 +496,35 @@ var AT = (function () {
       }
       if (!reg) { fallos.push({ id: String(a.id), etiqueta: String(a.etiqueta || ''), motivo: 'no encontré el campo en la página' }); return; }
       try { check = aplicar(reg, String(a.respuesta)); } catch (e) { check = null; }
-      if (!check) { fallos.push({ id: reg.id, etiqueta: reg.etiqueta, motivo: 'no pude elegir esa opción' }); return; }
-      hechos.push({ reg: reg, check: check });
+      if (!check) { fallos.push({ id: reg.id, etiqueta: reg.etiqueta, motivo: problema(reg) || 'no pude elegir esa opción' }); return; }
+      hechos.push({ reg: reg, check: check, texto: String(a.respuesta) });
     });
     w.setTimeout(function () {
-      var llenadas = 0;
       hechos.forEach(function (h) {
-        var bien = false;
-        try { bien = h.check(); } catch (e) { bien = false; }
-        if (bien) {
-          llenadas++;
-          h.reg.els.forEach(function (x) { if (!/^(radio|checkbox)$/.test(String(x.type)) || x.checked) pintar(x); });
-        } else fallos.push({ id: h.reg.id, etiqueta: h.reg.etiqueta, motivo: 'el formulario no aceptó el valor' });
+        if ((!h.check() || problema(h.reg)) && /^(texto|numero)$/.test(h.reg.tipo)) {
+          var alt = valorFormato(h.reg, h.texto, true);
+          if (alt !== h.reg.els[0].value && !h.reg.els[0].readOnly) { escribir(h.reg.els[0], alt); h.check = function () { return mismoValor(h.reg.els[0], alt); }; }
+        }
       });
-      listo({ modo: 'rellenar', llenadas: llenadas, total: datos.respuestas.length, no_llenadas: fallos, cv: cvPuesto, mensaje: norm(datos.mensaje).slice(0, 300) });
+      w.setTimeout(function () {
+        var llenadas = 0, vistos = {};
+        hechos.forEach(function (h) {
+          var motivo = problema(h.reg);
+          vistos[h.reg.id] = true;
+          if (h.check() && !motivo) { llenadas++; h.reg.els.forEach(pintar); }
+          else fallos.push({ id: h.reg.id, etiqueta: h.reg.etiqueta, motivo: motivo || 'el formulario no aceptó el valor' });
+        });
+        campos(doc).forEach(function (r) {
+          var motivo = problema(r);
+          if (!vistos[r.id] && motivo && !fallos.some(function (f) { return f.id === r.id; })) fallos.push({ id: r.id, etiqueta: r.etiqueta, motivo: motivo });
+        });
+        raices(doc).forEach(function (root) {
+          lista(root.querySelectorAll('input[type=file]')).forEach(function (el) {
+            if (!el.disabled && !el.files.length && (el.required || el.getAttribute('aria-required') === 'true')) fallos.push({ etiqueta: etiquetaDe(el) || el.name || 'Archivo', motivo: el === campoArchivo(doc) ? 'adjunta el CV manualmente (revisa el tamaño que acepta el portal)' : 'adjunta este archivo tú' });
+          });
+        });
+        listo({ modo: 'rellenar', llenadas: llenadas, total: datos.respuestas.length, no_llenadas: fallos, cv: cvPuesto, mensaje: norm(datos.mensaje).slice(0, 300) });
+      }, 250);
     }, 250);
   }
 
@@ -468,7 +552,7 @@ var AT = (function () {
     if (r.cv) t += (t ? ' ' : '') + 'Adjunté ' + r.cv + '.';
     if (!t && r.mensaje) return r.mensaje;
     if (!t) t = 'No había preguntas para llenar.';
-    if (r.no_llenadas.length) t += ' Faltan: ' + r.no_llenadas.slice(0, 4).map(function (f) { return f.etiqueta.slice(0, 40); }).join('; ') + (r.no_llenadas.length > 4 ? '...' : '') + '.';
+    if (r.no_llenadas.length) t += ' Revisa: ' + r.no_llenadas.map(function (f) { return f.etiqueta.slice(0, 60) + ' (' + f.motivo + ')'; }).join('; ') + '.';
     return t + ' Revisa y toca Enviar tú.';
   }
   function base64url(texto) {
