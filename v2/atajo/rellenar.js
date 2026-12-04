@@ -562,10 +562,154 @@ var AT = (function () {
   }
   return { campos: campos, leer: leer, rellenar: rellenar, aviso: aviso, resumen: resumen, base64url: base64url, soloCopiar: soloCopiar, norm: norm };
 })();
+/* F-019: inventario independiente, acciones locales y verificación acotada. */
+AT.v2 = (function () {
+  var SELECTOR = 'input,select,textarea,[contenteditable],[role=textbox],[role=combobox],[role=listbox],[role=radio],[role=checkbox],[role=radiogroup],[role=spinbutton],[role=switch],[role=option],form [tabindex]';
+  function lista(xs) { return Array.prototype.slice.call(xs || []); }
+  function visible(e) { return !!e.getClientRects().length && e.ownerDocument.defaultView.getComputedStyle(e).visibility !== 'hidden'; }
+  function raices(doc) {
+    var roots = [], barreras = [];
+    function visitar(root) {
+      roots.push(root);
+      lista(root.querySelectorAll('*')).forEach(function (el) {
+        if (el.shadowRoot) visitar(el.shadowRoot);
+        if (/^(IFRAME|FRAME)$/.test(el.tagName) && visible(el)) {
+          try { if (el.contentDocument && el.contentDocument.body) visitar(el.contentDocument); else barreras.push({ etiqueta: el.title || 'Marco externo', motivo: 'iframe inaccesible: completa este marco tú' }); } catch (e) { barreras.push({ etiqueta: el.title || 'Marco externo', motivo: 'iframe de otro origen' }); }
+        }
+      });
+    }
+    visitar(doc);
+    return { roots: roots, barreras: barreras };
+  }
+  function id(el) {
+    var doc = el.ownerDocument;
+    if (!el.__atV2Id) { doc.__atV2Sec = (doc.__atV2Sec || 0) + 1; el.__atV2Id = 'v2_' + doc.__atV2Sec; }
+    return el.__atV2Id;
+  }
+  function etiqueta(el) {
+    var root = el.getRootNode(), ids = el.getAttribute('aria-labelledby') || '', tx = ids.split(/\s+/).map(function (i) { var n = root.getElementById(i); return n ? n.textContent : ''; }).join(' ');
+    var lab = el.closest('label');
+    return AT.norm(tx || el.getAttribute('aria-label') || (lab && lab.textContent) || el.getAttribute('placeholder') || (el.previousElementSibling && el.previousElementSibling.textContent) || el.name || el.id || el.getAttribute('role') || 'Control sin etiqueta').slice(0, 300);
+  }
+  function grupoSeleccionado(el) {
+    var g = el.closest('[role=radiogroup]');
+    if (g) return !!g.querySelector('[aria-checked=true]');
+    return el.parentElement && lista(el.parentElement.children).some(function (n) { return n.getAttribute('role') === 'radio' && n.getAttribute('aria-checked') === 'true'; });
+  }
+  function valor(el) { if (el.tagName === 'SELECT' && !el.multiple && el.selectedIndex >= 0 && /^(seleccione|selecciona|elige|choose|select|-{2,})/i.test(AT.norm(el.options[el.selectedIndex].text))) return ''; return el.type === 'file' ? lista(el.files).map(function (f) { return f.name; }).join('|') : /radio|checkbox|switch/.test(el.getAttribute('role') || el.type) ? (el.checked || el.getAttribute('aria-checked') === 'true' ? 'true' : '') : AT.norm(el.isContentEditable ? el.textContent : el.value || el.getAttribute('aria-valuetext')); }
+  function foto(doc, interno) {
+    var rs = raices(doc), regs = AT.campos(doc), controles = [], excluidos = [], inventario = [], vistos = {}, nodos = {};
+    rs.roots.forEach(function (root, ri) {
+      lista(root.querySelectorAll(SELECTOR)).forEach(function (el) {
+        if (!visible(el) && el.type !== 'file') return;
+        var rid = 'root' + ri + '_' + id(el), reg = regs.filter(function (r) { return r.els.indexOf(el) >= 0; })[0], tipo = el.getAttribute('role') || el.type || 'texto', et = reg ? reg.etiqueta : etiqueta(el), motivo = '';
+        if (el.form && lista(el.form.querySelectorAll('input[type=password]')).some(visible)) motivo = 'formulario de acceso o creación de cuenta';
+        else if (el.readOnly && !/fecha|date/i.test(et)) motivo = 'campo de solo lectura ajeno a edición';
+        else if (el.disabled) motivo = 'control deshabilitado';
+        else if (/^(submit|button|reset|password|search|hidden)$/.test(el.type) && !/radio|checkbox|combobox/.test(tipo)) motivo = 'botón de navegación, envío o control ajeno';
+        else if (el.closest('nav,[role=search],[role=navigation]') || /alerta de empleo|job alert|newsletter|buscar empleo/i.test(et)) motivo = 'alerta, búsqueda o navegación';
+        else if (tipo === 'radio' && el.getAttribute('role') === 'radio' && el.getAttribute('aria-checked') !== 'true' && grupoSeleccionado(el)) motivo = 'alternativa de un grupo que ya tiene selección';
+        else if (tipo === 'option' || tipo === 'radiogroup' || tipo === 'listbox' && lista(root.querySelectorAll('[aria-controls]')).some(function (n) { return n.getAttribute('aria-controls') === el.id; })) motivo = 'opción o contenedor de otro control';
+        if (motivo) { excluidos.push({ id: rid, etiqueta: et, motivo: motivo }); inventario.push({ id: rid, excluido: true }); return; }
+        var cid = reg ? reg.id : rid;
+        inventario.push({ id: rid, campo: cid });
+        if (vistos[cid]) return;
+        vistos[cid] = true;
+        var f = {}, tp = reg ? reg.tipo : /^(radio|checkbox|switch)$/.test(tipo) ? (tipo === 'radio' ? 'radio' : 'casillas') : el.type === 'file' ? 'archivo' : 'texto';
+        ['pattern','maxlength','min','max','placeholder','inputmode'].forEach(function (k) { var v = el.getAttribute(k); if (v !== null) f[k] = v.slice(0, 300); });
+        f.type = el.type || tipo; f.readonly = !!el.readOnly;
+        var soportado = !!reg || el.isContentEditable || /^(radio|checkbox|switch|textbox|spinbutton)$/.test(tipo) || el.type === 'file';
+        controles.push({ id: cid, etiqueta: et, tipo: tp, opciones: reg ? reg.opciones : /^(radio|casillas)$/.test(tp) ? ['Sí', 'No'] : [], max: reg ? reg.max : null, formato: f, readonly: !!el.readOnly, requerido: !!el.required || el.getAttribute('aria-required') === 'true', valor: (reg && /^(radio|casillas)$/.test(reg.tipo) ? (el.tagName === 'SELECT' ? lista(el.options).filter(function (o) { return o.selected; }).map(function (o) { return o.value; }).join('|') : reg.els.filter(function (e) { return e.checked; }).map(function (e) { return e.value || 'true'; }).join('|')) || el.__atRespuestaValida || '' : valor(el)).slice(0, 500), error: el.getAttribute('aria-invalid') === 'true' || !!(el.validity && !el.validity.valid), soportado: soportado });
+        nodos[cid] = { el: el, reg: reg };
+      });
+    });
+    var out = { controles: controles, excluidos: excluidos, inventario: inventario, barreras: rs.barreras, cobertura: { inventario: inventario.length, clasificados: inventario.length, porcentaje: 100 } };
+    if (interno) out.nodos = nodos;
+    return out;
+  }
+  function leer(doc) {
+    var r = AT.leer(doc); doc.__atPantalla = doc.__atPantalla || 'pantalla_' + Date.now(); r.pantalla = doc.__atPantalla; r.version = 3; r.foto = foto(doc); r.vuelta = 0;
+    r.preguntas = r.foto.controles.filter(function (c) { return c.tipo !== 'archivo' && (!c.valor || c.error) && !(/\.pdf/i.test(c.etiqueta) && c.tipo === 'radio'); }).map(function (c) { return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: c.opciones, max: c.max, requerido: c.requerido, formato: c.formato }; });
+    if (new TextEncoder().encode(JSON.stringify(r)).length > 60000) throw new Error('Formulario mayor de 60 KB: no se omitieron campos; divide la postulación por pasos');
+    return r;
+  }
+  function rellenar(doc, datos, listo) {
+    if (typeof datos === 'string') { var original = datos; try { datos = JSON.parse(datos); } catch (e) { try { datos = JSON.parse(decodeURIComponent(escape(atob(datos)))); } catch (x) { AT.rellenar(doc, original, listo); return; } } }
+    if (!datos || (!Array.isArray(datos.respuestas) && !Array.isArray(datos.plan))) { AT.rellenar(doc, datos, listo); return; }
+    if (!datos.plan && datos.respuestas && !datos.respuestas.length && datos.mensaje && !datos.cv) { listo({ modo: 'rellenar', total: 0, llenadas: 0, no_llenadas: [], mensaje: datos.mensaje }); return; }
+    if (!Array.isArray(datos.plan)) {
+      var actuales = foto(doc);
+      datos.plan = datos.respuestas.map(function (a) {
+        var c = actuales.controles.filter(function (x) { return x.id === a.id; })[0];
+        return { id: a.id, accion: a.ok !== true ? 'dejar_a_rodrigo' : c && /^(radio|seleccion)$/.test(c.tipo) ? 'elegir' : c && c.tipo === 'casillas' ? 'marcar' : 'escribir', valor: a.respuesta, motivo: a.motivo || 'sin respuesta confirmada' };
+      });
+    }
+    if (datos.modo === 'solo_copiar') { AT.rellenar(doc, datos, listo); return; }
+    var vueltas = 0, puestos = {}, motivos = {}, cv = '', acciones = datos.plan;
+    function vuelta() {
+      vueltas++;
+      var f = foto(doc, true), respuestas = [];
+      acciones.forEach(function (a) {
+        var n = f.nodos[a.id]; if (!n) { motivos[a.id] = 'no encontré el campo en la página'; return; }
+        if (a.accion === 'dejar_a_rodrigo') { motivos[a.id] = a.motivo || 'falta el dato'; return; }
+        if (a.accion === 'adjuntar_cv') return;
+        if (a.accion === 'adjuntar_carta') { motivos[a.id] = 'adjunta la carta tú'; return; }
+        if (a.valor == null || !AT.norm(a.valor)) { motivos[a.id] = 'sin respuesta confirmada'; return; }
+        if (n.el.readOnly) { motivos[a.id] = 'calendario que no acepta escritura'; return; }
+        if (n.reg) { respuestas.push({ id: n.reg.id, ok: true, respuesta: String(a.valor) }); puestos[a.id] = true; return; }
+        if (a.accion === 'marcar' || a.accion === 'elegir') {
+          if (!/^(radio|checkbox|switch)$/.test(n.el.getAttribute('role') || '')) { motivos[a.id] = 'control sin selección segura'; return; }
+          if (n.el.tagName === 'BUTTON' && n.el.type !== 'button') { motivos[a.id] = 'botón que podría enviar'; return; }
+          var quiere = !/^(no|false|0)$/i.test(String(a.valor));
+          if ((n.el.getAttribute('aria-checked') === 'true') !== quiere) n.el.click();
+        } else if (n.el.isContentEditable) { n.el.focus(); n.el.textContent = String(a.valor); n.el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' })); n.el.dispatchEvent(new Event('change', { bubbles: true })); n.el.blur(); }
+        else { motivos[a.id] = 'control sin escritura segura'; return; }
+        puestos[a.id] = true;
+      });
+      if (vueltas === 1 && datos.cv) {
+        raices(doc).roots.forEach(function (root) { lista(root.querySelectorAll('input[type=file]')).forEach(function (el) { if (/cv|curricul|resume/i.test(etiqueta(el) + ' ' + el.name + ' ' + el.id) && !/carta|cover|letter/i.test(etiqueta(el)) && el.files.length && el.files[0].name !== datos.cv.nombre) el.files = new (el.ownerDocument.defaultView.DataTransfer)().files; }); });
+      }
+      AT.rellenar(doc, { respuestas: respuestas, cv: vueltas === 1 ? datos.cv : null, mensaje: datos.mensaje }, function (r) {
+        cv = r.cv || cv;
+        if (!cv && datos.cv) raices(doc).roots.forEach(function (root) { lista(root.querySelectorAll('input[type=file]')).forEach(function (e) { if (e.files.length && e.files[0].name === datos.cv.nombre) cv = datos.cv.nombre; }); });
+        if (cv) {
+          raices(doc).roots.forEach(function (root) { lista(root.querySelectorAll('[role=radio],input[type=radio]')).forEach(function (e) {
+            var tx = etiqueta(e) + ' ' + (e.closest('label') ? e.closest('label').textContent : e.textContent);
+            if (tx.indexOf(cv) >= 0 && !(e.tagName === 'BUTTON' && e.type !== 'button') && !e.checked && e.getAttribute('aria-checked') !== 'true') e.click();
+          }); });
+        }
+        var rechazados = {}; (r.no_llenadas || []).forEach(function (e) { rechazados[e.id || e.etiqueta] = e.motivo; });
+        respuestas.forEach(function (a) { var n = f.nodos[a.id]; if (n && n.reg.tipo === 'casillas' && !rechazados[a.id] && /^(no|false|0)$/i.test(a.respuesta)) n.el.__atRespuestaValida = 'No'; });
+        var fin = foto(doc), pendientes = [], llenos = 0;
+        fin.controles.forEach(function (c) {
+          if (c.valor && !c.error && !rechazados[c.id]) llenos++;
+          else pendientes.push({ id: c.id, etiqueta: c.etiqueta, motivo: rechazados[c.id] || rechazados[c.etiqueta] || motivos[c.id] || (!c.soportado ? 'control no soportado: complétalo tú' : c.readonly ? 'calendario que no acepta escritura' : c.error ? 'el formulario rechaza el valor' : 'campo sin respuesta: vuelve a ejecutar el Atajo para planificarlo') });
+        });
+        acciones.forEach(function (a) { if (!f.nodos[a.id] && motivos[a.id]) pendientes.push({ id: a.id, etiqueta: a.id, motivo: motivos[a.id] }); });
+        if (datos.cv) {
+          var tarjetas = [];
+          raices(doc).roots.forEach(function (root) { lista(root.querySelectorAll('[role=radio],input[type=radio]')).forEach(function (e) { if (/\.pdf/i.test(etiqueta(e))) tarjetas.push(e); }); });
+          if (tarjetas.length && !tarjetas.some(function (e) { return etiqueta(e).indexOf(datos.cv.nombre) >= 0 && (e.checked || e.getAttribute('aria-checked') === 'true'); })) pendientes.push({ etiqueta: 'CV ajustado', motivo: 'el PDF no quedó seleccionado en su tarjeta' });
+        }
+        fin.barreras.forEach(function (b) { pendientes.push(b); });
+        var solicitud = leer(doc); solicitud.foto = fin; solicitud.vuelta = Math.min(3, (datos.vuelta || 0) + 1);
+        listo({ solicitud: solicitud, mensaje: datos.mensaje, modo: 'rellenar', total: fin.controles.length, llenadas: llenos, no_llenadas: pendientes, cv: cv, vueltas: vueltas, foto: fin });
+      });
+    }
+    vuelta();
+  }
+  function resumen(r) {
+    if (r.modo === 'error' || r.modo === 'solo_copiar') return r.aviso;
+    if (!r.total && r.mensaje && !r.no_llenadas.length) return AT.norm(r.mensaje);
+    if (!r.no_llenadas.length) return 'Listo: revisa y postula' + (r.cv ? '. Adjunté ' + r.cv + '.' : '');
+    return (r.cv ? 'Adjunté ' + r.cv + '. ' : '') + 'Quedan ' + r.no_llenadas.length + ': toca Rellenar otra vez. ' + r.no_llenadas.map(function (x) { return x.etiqueta + ' (' + x.motivo + ')'; }).join('; ');
+  }
+  return { foto: foto, leer: leer, rellenar: rellenar, resumen: resumen };
+})();
 try {
-  AT.rellenar(document, RESPUESTAS, function (r) {
+  AT.v2.rellenar(document, RESPUESTAS, function (r) {
     window.__atajoResultado = r;
-    completion(AT.resumen(r));
+    completion(AT.v2.resumen(r));
   });
 } catch (e) {
   completion('No pude rellenar: ' + String(e && e.message ? e.message : e));
