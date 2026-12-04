@@ -607,14 +607,14 @@ AT.v2 = (function () {
   function tarjetasCV(doc) { var out = []; raices(doc).roots.forEach(function (root) { lista(root.querySelectorAll('[role=radio],input[type=radio]')).forEach(function (el) { if (esCV(el)) out.push(el); }); }); return out; }
   function tarjetaPara(doc, nombre) {
     var objetivo = normalNombre(nombre), xs = tarjetasCV(doc), exactas = xs.filter(function (e) { return normalNombre(textoCV(e)).indexOf(objetivo) >= 0; });
-    if (exactas.length === 1) return exactas[0];
+    if (exactas.length) return exactas[0];
     var cortas = xs.filter(function (e) {
       var textos = [e.textContent || ''], l = e.closest('label');
       if (l) textos.push(l.textContent);
       if (e.id) lista(e.getRootNode().querySelectorAll('label')).forEach(function (n) { if (n.htmlFor === e.id) textos.push(n.textContent); });
       return textos.some(function (texto) { var t = AT.norm(texto); if (!/[….]{1,3}$/.test(t)) return false; var pref = normalNombre(t.replace(/[….]+$/, '')); return pref.length >= 12 && objetivo.indexOf(pref) === 0; });
     });
-    return !exactas.length && cortas.length === 1 ? cortas[0] : null;
+    return cortas.length ? cortas[0] : null;
   }
   function seleccionarCV(doc, nombre) {
     var e = tarjetaPara(doc, nombre);
@@ -701,7 +701,6 @@ AT.v2 = (function () {
       var yaEnLista = datos.cv && tarjetaPara(doc, datos.cv.nombre);
       if (yaEnLista) seleccionarCV(doc, datos.cv.nombre);
       if (vueltas === 1 && datos.cv && !yaEnLista) {
-        raices(doc).roots.forEach(function (root) { lista(root.querySelectorAll('input[type=file]')).forEach(function (el) { if (/cv|curricul|resume/i.test(etiqueta(el) + ' ' + el.name + ' ' + el.id) && !/carta|cover|letter/i.test(etiqueta(el)) && el.files.length && el.files[0].name !== datos.cv.nombre) el.files = new (el.ownerDocument.defaultView.DataTransfer)().files; }); });
       }
       AT.rellenar(doc, { respuestas: respuestas, cv: vueltas === 1 && !yaEnLista ? datos.cv : null, mensaje: datos.mensaje }, function (r) {
         cv = r.cv || cv;
