@@ -107,8 +107,22 @@ var AT = (function () {
       g = primero.closest ? primero.closest('[role=radiogroup],[role=group]') : null;
       if (g && g !== contenedor) t = porIds(g, g.getAttribute('aria-labelledby')) || norm(g.getAttribute('aria-label'));
     }
+    if (!t) t = labelDelGrupo(primero);
     if (!t) t = textoPrevio(contenedor || primero.closest('label') || primero);
     return t;
+  }
+  // 05/12 Selenios (Kavak): la pregunta va en <label for="root_x"> y los radios tienen name="root_x", id="root_x-true"/"root_x-false".
+  // Ese label no apunta a ningún id existente: es la etiqueta del grupo.
+  function labelDelGrupo(primero) {
+    var doc = primero.getRootNode(), ls = lista(doc.querySelectorAll('label[for]')), i, f;
+    for (i = 0; i < ls.length; i++) {
+      f = ls[i].htmlFor;
+      if (!f || ls[i].contains(primero)) continue;
+      if (f === primero.name || (primero.id && primero.id.indexOf(f) === 0 && /^[-_]/.test(primero.id.slice(f.length)))) {
+        if (!doc.getElementById || !doc.getElementById(f) || doc.getElementById(f) === primero) return textoSinControles(ls[i]);
+      }
+    }
+    return '';
   }
   function etiquetaOpcion(el) {
     var t = labelFor(el) || labelEnvolvente(el) || norm(el.getAttribute('aria-label')), s;
@@ -589,6 +603,8 @@ AT.v2 = (function () {
     var lab = el.closest('label');
     return AT.norm(tx || el.getAttribute('aria-label') || (lab && lab.textContent) || el.getAttribute('placeholder') || (el.previousElementSibling && el.previousElementSibling.textContent) || el.name || el.id || el.getAttribute('role') || 'Control sin etiqueta').slice(0, 300);
   }
+  // 05/12 Selenios (Kavak): el teléfono trae «+56» escrito de antemano; eso no es un campo lleno.
+  function soloPrefijo(v) { return /^\s*\+\d{1,4}\s*$/.test(String(v || '')); }
   function normalNombre(s) { return AT.norm(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
   function textoCV(el) {
     var partes = [], n = el, pasos = 0, root = el.getRootNode();
@@ -659,7 +675,7 @@ AT.v2 = (function () {
   }
   function leer(doc) {
     var r = AT.leer(doc); doc.__atPantalla = doc.__atPantalla || 'pantalla_' + Date.now(); r.pantalla = doc.__atPantalla; r.version = 3; r.foto = foto(doc); r.vuelta = 0; r.archivo = r.archivo || tarjetasCV(doc).length > 0;
-    r.preguntas = r.foto.controles.filter(function (c) { return c.tipo !== 'archivo' && c.etiqueta_legible && (!c.valor || c.error) && !(/\.pdf/i.test(c.etiqueta) && c.tipo === 'radio'); }).map(function (c) { return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: c.opciones, max: c.max, requerido: c.requerido, formato: c.formato }; });
+    r.preguntas = r.foto.controles.filter(function (c) { return c.tipo !== 'archivo' && c.etiqueta_legible && (!c.valor || soloPrefijo(c.valor) || c.error) && !(/\.pdf/i.test(c.etiqueta) && c.tipo === 'radio'); }).map(function (c) { return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: c.opciones, max: c.max, requerido: c.requerido, formato: c.formato }; });
     if (new TextEncoder().encode(JSON.stringify(r)).length > 60000) throw new Error('Formulario mayor de 60 KB: no se omitieron campos; divide la postulación por pasos');
     return r;
   }
@@ -671,7 +687,7 @@ AT.v2 = (function () {
       var actuales = foto(doc);
       datos.plan = datos.respuestas.map(function (a) {
         var c = actuales.controles.filter(function (x) { return x.id === a.id; })[0];
-        return { id: a.id, accion: (a.ok !== true && !AT.norm(a.respuesta || '')) ? 'dejar_a_rodrigo' : c && /^(radio|seleccion)$/.test(c.tipo) ? 'elegir' : c && c.tipo === 'casillas' ? 'marcar' : 'escribir', valor: a.respuesta, motivo: a.motivo || 'sin respuesta confirmada' };
+        return { id: a.id, accion: (a.ok !== true && !AT.norm(a.respuesta || '')) ? 'dejar_a_rodrigo' : c && /^(radio|seleccion)$/.test(c.tipo) ? 'elegir' : c && c.tipo === 'casillas' ? 'marcar' : 'escribir', valor: (c && soloPrefijo(c.valor) && a.respuesta && !/^\s*\+/.test(a.respuesta)) ? c.valor.trim() + ' ' + a.respuesta : a.respuesta, motivo: a.motivo || 'sin respuesta confirmada' };
       });
     }
     if (datos.modo === 'solo_copiar') { AT.rellenar(doc, datos, listo); return; }
@@ -708,7 +724,7 @@ AT.v2 = (function () {
         respuestas.forEach(function (a) { var n = f.nodos[a.id]; if (n && n.reg.tipo === 'casillas' && !rechazados[a.id] && /^(no|false|0)$/i.test(a.respuesta)) n.el.__atRespuestaValida = 'No'; });
         var fin = foto(doc), pendientes = [], llenos = 0;
         fin.controles.forEach(function (c) {
-          if ((c.tipo === 'archivo' && yaEnLista && !c.error && esCV(f.nodos[c.id].el) && !/carta|cover|letter/i.test(c.etiqueta)) || (c.valor && !c.error && !rechazados[c.id])) llenos++;
+          if ((c.tipo === 'archivo' && yaEnLista && !c.error && esCV(f.nodos[c.id].el) && !/carta|cover|letter/i.test(c.etiqueta)) || (c.valor && !soloPrefijo(c.valor) && !c.error && !rechazados[c.id])) llenos++;
           else pendientes.push({ id: c.id, etiqueta: c.etiqueta, motivo: rechazados[c.id] || rechazados[c.etiqueta] || motivos[c.id] || (!c.etiqueta_legible ? 'control sin etiqueta identificable: revísalo tú' : !c.soportado ? 'control no soportado: complétalo tú' : c.readonly ? 'calendario que no acepta escritura' : c.error ? 'el formulario rechaza el valor' : 'campo sin respuesta: vuelve a ejecutar el Atajo para planificarlo') });
         });
         acciones.forEach(function (a) { if (!f.nodos[a.id] && motivos[a.id]) pendientes.push({ id: a.id, etiqueta: a.id, motivo: motivos[a.id] }); });
