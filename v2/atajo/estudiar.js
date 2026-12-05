@@ -107,8 +107,22 @@ var AT = (function () {
       g = primero.closest ? primero.closest('[role=radiogroup],[role=group]') : null;
       if (g && g !== contenedor) t = porIds(g, g.getAttribute('aria-labelledby')) || norm(g.getAttribute('aria-label'));
     }
+    if (!t) t = labelDelGrupo(primero);
     if (!t) t = textoPrevio(contenedor || primero.closest('label') || primero);
     return t;
+  }
+  // 05/12 Selenios (Kavak): la pregunta va en <label for="root_x"> y los radios tienen name="root_x", id="root_x-true"/"root_x-false".
+  // Ese label no apunta a ningún id existente: es la etiqueta del grupo.
+  function labelDelGrupo(primero) {
+    var doc = primero.getRootNode(), ls = lista(doc.querySelectorAll('label[for]')), i, f;
+    for (i = 0; i < ls.length; i++) {
+      f = ls[i].htmlFor;
+      if (!f || ls[i].contains(primero)) continue;
+      if (f === primero.name || (primero.id && primero.id.indexOf(f) === 0 && /^[-_]/.test(primero.id.slice(f.length)))) {
+        if (!doc.getElementById || !doc.getElementById(f) || doc.getElementById(f) === primero) return textoSinControles(ls[i]);
+      }
+    }
+    return '';
   }
   function etiquetaOpcion(el) {
     var t = labelFor(el) || labelEnvolvente(el) || norm(el.getAttribute('aria-label')), s;
