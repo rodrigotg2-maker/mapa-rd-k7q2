@@ -671,7 +671,7 @@ AT.v2 = (function () {
       var actuales = foto(doc);
       datos.plan = datos.respuestas.map(function (a) {
         var c = actuales.controles.filter(function (x) { return x.id === a.id; })[0];
-        return { id: a.id, accion: a.ok !== true ? 'dejar_a_rodrigo' : c && /^(radio|seleccion)$/.test(c.tipo) ? 'elegir' : c && c.tipo === 'casillas' ? 'marcar' : 'escribir', valor: a.respuesta, motivo: a.motivo || 'sin respuesta confirmada' };
+        return { id: a.id, accion: (a.ok !== true && !AT.norm(a.respuesta || '')) ? 'dejar_a_rodrigo' : c && /^(radio|seleccion)$/.test(c.tipo) ? 'elegir' : c && c.tipo === 'casillas' ? 'marcar' : 'escribir', valor: a.respuesta, motivo: a.motivo || 'sin respuesta confirmada' };
       });
     }
     if (datos.modo === 'solo_copiar') { AT.rellenar(doc, datos, listo); return; }
