@@ -52,6 +52,11 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 
 <sc-if value="{{ showList }}" hint-placeholder-val="{{ true }}">
 <div style="position:sticky;top:0;z-index:6;background:#EEF2F6;margin:-12px -12px 0;padding:10px 12px 8px;display:flex;flex-direction:column;gap:8px;box-shadow:{{ stickSh }};transition:box-shadow .2s">
+<div role="tablist" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:#fff;border-radius:12px;padding:4px">
+<button role="tab" aria-selected="{{ cvSegO.ap }}" onClick="{{ cvIrOfertas }}" style="min-height:40px;border:0;border-radius:9px;background:{{ cvSegO.bg }};color:{{ cvSegO.fg }};font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap">Ofertas<span style="font-size:12px;font-weight:800;color:{{ cvSegO.nfg }};font-variant-numeric:tabular-nums">{{ cvNOfertas }}</span></button>
+<button role="tab" aria-selected="{{ cvSegC.ap }}" onClick="{{ cvIrCv }}" style="min-height:40px;border:0;border-radius:9px;background:{{ cvSegC.bg }};color:{{ cvSegC.fg }};font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap">Mis CV<sc-if value="{{ cvHasTotal }}"><span style="font-size:12px;font-weight:800;color:{{ cvSegC.nfg }};font-variant-numeric:tabular-nums">{{ cvTotal }}</span></sc-if></button>
+</div>
+<sc-if value="{{ bOfe }}" hint-placeholder-val="{{ true }}">
 <sc-if value="{{ notScd }}" hint-placeholder-val="{{ true }}"><div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px"><span style="font-size:18px;font-weight:800">{{ nRevTxt }}</span><span style="font-size:12.5px;color:#5A6472;white-space:nowrap">{{ busqTxt }}</span></div></sc-if>
 <div style="display:flex;align-items:center;gap:8px;height:44px;background:#fff;border:1.5px solid #DCE2EA;border-radius:12px;padding:0 6px 0 12px"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:#8B95A3">search</span><input value="{{ q }}" onChange="{{ onQ }}" placeholder="Buscar cargo, empresa o portal" style="flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:15px;color:#1B2430"><sc-if value="{{ hasQ }}"><button onClick="{{ clearQ }}" aria-label="Borrar búsqueda" style="width:36px;height:36px;border:0;background:transparent;color:#8B95A3;font-family:'Material Symbols Rounded';font-size:20px;line-height:1;cursor:pointer">close</button></sc-if></div>
 <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#fff;border-radius:12px;padding:4px"><sc-for list="{{ fils }}" as="f" hint-placeholder-count="3"><button onClick="{{ f.pick }}" style="min-height:38px;border:0;border-radius:9px;background:{{ f.bg }};color:{{ f.fg }};font-size:13.5px;font-weight:700;cursor:pointer">{{ f.t }}</button></sc-for></div>
@@ -63,7 +68,15 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12.5px;font-weight:800;color:#5A6472">Ubicación</span><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ fRegs }}" as="c" hint-placeholder-count="3"><button onClick="{{ c.pick }}" aria-pressed="{{ c.ap }}" style="min-height:44px;padding:0 14px;border-radius:11px;border:1.5px solid {{ c.bd }};background:{{ c.bg }};color:{{ c.fg }};font-size:14px;font-weight:700;cursor:pointer;transition-property:background-color,color,border-color;transition-duration:.15s">{{ c.t }}</button></sc-for></div></div>
 <div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:12.5px;font-weight:800;color:#5A6472">Puntaje mínimo</span><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{ fPts }}" as="c" hint-placeholder-count="3"><button onClick="{{ c.pick }}" aria-pressed="{{ c.ap }}" style="min-height:44px;padding:0 14px;border-radius:11px;border:1.5px solid {{ c.bd }};background:{{ c.bg }};color:{{ c.fg }};font-size:14px;font-weight:700;cursor:pointer;transition-property:background-color,color,border-color;transition-duration:.15s">{{ c.t }}</button></sc-for></div></div>
 </div></sc-if>
+</sc-if>
+<sc-if value="{{ bCv }}"><sc-if value="{{ cvShowTools }}" hint-placeholder-val="{{ true }}"><div style="display:flex;gap:6px;align-items:center">
+<sc-for list="{{ cvRangos }}" as="c" hint-placeholder-count="3"><button onClick="{{ c.pick }}" aria-pressed="{{ c.ap }}" style="flex:none;white-space:nowrap;min-height:38px;padding:0 13px;border-radius:999px;border:1.5px solid {{ c.bd }};background:{{ c.bg }};color:{{ c.fg }};font-size:13px;font-weight:700;cursor:pointer;display:flex;gap:5px;align-items:center;transition-property:background-color,color,border-color;transition-duration:.15s">{{ c.t }}<span style="font-variant-numeric:tabular-nums;opacity:.7">{{ c.n }}</span></button></sc-for>
+<button onClick="{{ cvTogBuscar }}" aria-label="Buscar" aria-pressed="{{ cvBuscar }}" style="margin-left:auto;width:40px;height:40px;flex:none;border-radius:12px;border:1.5px solid {{ cvSBd }};background:{{ cvSBg }};color:{{ cvSFg }};font-family:'Material Symbols Rounded';font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition-property:background-color,color;transition-duration:.15s">search</button>
 </div>
+<sc-if value="{{ cvBuscar }}"><div style="display:flex;align-items:center;gap:8px;height:44px;background:#fff;border:1.5px solid #DCE2EA;border-radius:12px;padding:0 6px 0 12px;animation:amFade .2s ease backwards"><input ref="{{ cvQRef }}" value="{{ cvQ }}" onChange="{{ cvOnQ }}" placeholder="Buscar cargo o empresa" enterkeyhint="search" style="flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px;color:#1B2430"><sc-if value="{{ cvHasQ }}"><button onClick="{{ cvClearQ }}" aria-label="Borrar búsqueda" style="width:36px;height:36px;border:0;background:transparent;color:#8B95A3;font-family:'Material Symbols Rounded';font-size:20px;line-height:1;cursor:pointer">close</button></sc-if></div></sc-if>
+</sc-if></sc-if>
+</div>
+<sc-if value="{{ bOfe }}" hint-placeholder-val="{{ true }}">
 <sc-if value="{{ sinRes }}"><div style="background:#fff;border-radius:16px;padding:14px 16px;font-size:14px;color:#3C4552">Nada coincide con la búsqueda y los filtros.</div></sc-if>
 <sc-for list="{{ groups }}" as="g" hint-placeholder-count="1">
 <div style="display:flex;flex-direction:column;gap:10px">
@@ -80,6 +93,35 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 </sc-for>
 </div>
 </sc-for>
+</sc-if>
+<sc-if value="{{ bCv }}">
+<sc-if value="{{ cvNoRes }}"><div style="background:#fff;border-radius:16px;padding:14px 16px;font-size:14px;line-height:1.45;color:#3C4552">{{ cvNoResTxt }}</div></sc-if>
+
+<sc-for list="{{ cvGroups }}" as="g" hint-placeholder-count="2">
+<div style="background:#fff;border-radius:16px;overflow:hidden;animation:amIn .3s ease backwards">
+<div style="padding:12px 14px 6px;display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:11.5px;font-weight:800;letter-spacing:.12em;color:#1D4E73;white-space:nowrap">{{ g.tit }}</span><span style="font-size:12px;font-weight:700;color:#5A6472;white-space:nowrap">{{ g.n }}</span></div>
+<sc-for list="{{ g.items }}" as="r" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:4px;align-items:center;padding:6px 8px 6px 0;border-top:1px solid #EEF1F5;opacity:{{ r.op }};transition:opacity .2s">
+<button onClick="{{ r.abrir }}" disabled="{{ r.off }}" aria-label="{{ r.aria }}" style="min-height:58px;border:0;background:transparent;padding:4px 0 4px 14px;display:flex;gap:12px;align-items:center;text-align:left;cursor:pointer;color:#1B2430;min-width:0;transition:transform .12s" style-active="transform:scale(.985)">
+<span style="width:40px;height:40px;flex:none;border-radius:11px;background:#F6F8FB;display:flex;align-items:center;justify-content:center"><sc-if value="{{ r.idle }}" hint-placeholder-val="{{ true }}"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#B3263A">picture_as_pdf</span></sc-if><sc-if value="{{ r.opening }}"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:#2C3E50;display:inline-block;animation:amSpin 1s linear infinite">progress_activity</span></sc-if></span>
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span style="font-size:14.5px;font-weight:700;line-height:1.3;text-wrap:pretty">{{ r.titulo }}</span><sc-if value="{{ r.idle }}" hint-placeholder-val="{{ true }}"><span style="font-size:12.5px;color:#5A6472;font-variant-numeric:tabular-nums">{{ r.empresa }} · {{ r.hora }}</span></sc-if><sc-if value="{{ r.opening }}"><span style="font-size:12.5px;font-weight:700;color:#2378B5">Abriendo el PDF…</span></sc-if></span>
+</button>
+<sc-if value="{{ r.hasAviso }}" hint-placeholder-val="{{ true }}"><button onClick="{{ r.aviso }}" aria-label="Ver aviso original" style="width:44px;height:44px;border-radius:12px;border:0;background:transparent;color:#2378B5;font-family:'Material Symbols Rounded';font-size:21px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center" style-hover="background:#EEF4FA">open_in_new</button></sc-if>
+<sc-if value="{{ r.sinAviso }}"><button onClick="{{ r.aviso }}" aria-label="Este CV no tiene aviso guardado" style="width:44px;height:44px;border-radius:12px;border:0;background:transparent;color:#B9C3CF;font-family:'Material Symbols Rounded';font-size:21px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center">link_off</button></sc-if>
+</div>
+</sc-for>
+</div>
+</sc-for>
+
+<sc-if value="{{ cvHasMas }}"><button onClick="{{ cvVerMas }}" style="min-height:46px;border:1.5px solid #DCE2EA;border-radius:12px;background:#fff;color:#2C3E50;font-size:14px;font-weight:700;cursor:pointer">{{ cvMasTxt }}</button></sc-if>
+<sc-if value="{{ cvShowHint }}" hint-placeholder-val="{{ true }}"><span style="font-size:12.5px;line-height:1.45;color:#5A6472;padding:0 6px;text-wrap:pretty">Toca un CV para abrirlo en el visor. Cada vez se pide un enlace nuevo, así que no vence.</span></sc-if>
+
+<sc-if value="{{ cvIsCarga }}"><div aria-busy="true" aria-label="Cargando tus CV" style="background:#fff;border-radius:16px;overflow:hidden"><div style="height:11px;width:110px;border-radius:6px;background:#E3E8EF;margin:14px 14px 8px;animation:amSk 1.4s ease-in-out infinite"></div><sc-for list="{{ cvSk }}" as="s"><div style="display:flex;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid #EEF1F5"><div style="width:40px;height:40px;border-radius:11px;background:#EEF1F5;animation:amSk 1.4s ease-in-out {{ s.d }} infinite"></div><div style="flex:1;display:flex;flex-direction:column;gap:7px"><div style="height:13px;width:{{ s.w }};border-radius:7px;background:#E3E8EF;animation:amSk 1.4s ease-in-out {{ s.d }} infinite"></div><div style="height:10px;width:35%;border-radius:5px;background:#EEF1F5;animation:amSk 1.4s ease-in-out {{ s.d }} infinite"></div></div></div></sc-for></div></sc-if>
+
+<sc-if value="{{ cvIsVacio }}"><div style="background:#fff;border-radius:18px;padding:22px 18px;display:flex;flex-direction:column;gap:12px;animation:amIn .3s ease backwards"><span style="width:48px;height:48px;border-radius:14px;background:#F7F1E7;color:#8C6A2E;display:flex;align-items:center;justify-content:center;font-family:'Material Symbols Rounded';font-size:26px;line-height:1">description</span><span style="font-size:17px;font-weight:800">Aún no tienes CV armados</span><span style="font-size:14px;line-height:1.5;color:#3C4552;text-wrap:pretty">Toca «Preparar oferta» en un aviso desde Safari. El servidor arma un CV hecho para ese cargo y queda guardado aquí, listo para abrirlo cuando quieras.</span></div></sc-if>
+
+<sc-if value="{{ cvIsErr }}"><div role="alert" style="background:#fff;border-radius:18px;padding:22px 18px;display:flex;flex-direction:column;gap:12px;animation:amIn .3s ease backwards"><span style="width:48px;height:48px;border-radius:14px;background:#FBE1E5;color:#B3263A;display:flex;align-items:center;justify-content:center;font-family:'Material Symbols Rounded';font-size:26px;line-height:1">{{ cvErr.icon }}</span><span style="font-size:17px;font-weight:800">{{ cvErr.tit }}</span><span style="font-size:14px;line-height:1.5;color:#3C4552;text-wrap:pretty">{{ cvErr.txt }}</span><div style="display:flex;flex-direction:column;gap:8px;margin-top:4px"><button onClick="{{ cvErr.prim.act }}" style="min-height:48px;border:0;border-radius:12px;background:#2C3E50;color:#fff;font-size:14.5px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">{{ cvErr.prim.icon }}</span>{{ cvErr.prim.t }}</button><button onClick="{{ cvErr.sec.act }}" style="min-height:46px;border:1.5px solid #DCE2EA;border-radius:12px;background:#fff;color:#3C4552;font-size:14px;font-weight:700;cursor:pointer">{{ cvErr.sec.t }}</button></div></div></sc-if>
+</sc-if>
 </sc-if>
 
 <sc-if value="{{ showExtras }}">
@@ -373,6 +415,7 @@ class Component extends DCLogic {
   state = AppV2.estadoInicial();
   _mx = AppV2.mezclar(this);
   scRef = React.createRef();
+  cvQRef = React.createRef();
   componentDidMount() {
     const ini = AppV2.leerMarcasYTab();
     this._scrollIni = ini.scroll; this._vSel = ini.sel || '';   // la oferta guardada conserva su hora: caduca 12 h después de abrirla, no de recargar
@@ -601,7 +644,91 @@ class Component extends DCLogic {
       portales, nPortTxt: nBus + (nBus === 1 ? ' portal' : ' portales'), actTxt: bus ? 'Actualizado ' + bus : '',
       hasToast: !!S.toast, toastTxt: S.toast ? S.toast.t : '', toastHasAct: !!(S.toast && S.toast.act), toastAct: S.toast && S.toast.act ? S.toast.act : () => {}, toastActTxt: S.toast ? S.toast.actTxt || '' : '',
       ...this.extraVals(sh0, shIt),
+      ...this.cvVals(isB_ && !reviewing, revAll.length),
       ...L
+    };
+  }
+
+  // ── Bandeja · Mis CV (diseño «Mis CV 1b», Claude Design 08/12/2026) ──────────
+  // Lista: GET /cvs del servidor de preguntas. PDF: POST /cvs/enlace {carpeta} → URL privada nueva cada vez (24 h).
+  cvHoy() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' }); }
+  cvDif(f) { return Math.round((new Date(this.cvHoy() + 'T12:00') - new Date(f + 'T12:00')) / 864e5); }
+  cvVista(v) {
+    this.setState({ bv: v });
+    if (v === 'cv' && this.state.cvV !== 'lista') this.cvCargar();
+    setTimeout(() => this.top(), 0);
+  }
+  async cvCargar() {
+    const id = (this._cvCarga = (this._cvCarga || 0) + 1);
+    this.setState({ cvV: 'cargando', cvErr: null, cvOp: null });
+    if (!this.atajoListo()) { this.setState({ cvV: 'error', cvErr: 'acceso' }); return; }
+    const r = await this.servidor('/cvs?dias=30', 'GET');
+    if (id !== this._cvCarga) return;
+    if (!r.ok) { this.setState({ cvV: 'error', cvErr: r.status === 401 || r.status === 403 ? 'acceso' : 'conexion' }); return; }
+    const cvs = ((r.datos && r.datos.cvs) || []).filter(c => c && c.carpeta && /^\d{4}-\d{2}-\d{2}$/.test(c.fecha || ''))
+      .map(c => ({ carpeta: c.carpeta, fecha: c.fecha, hora: c.hora || '', titulo: c.titulo || c.archivo || 'CV', empresa: c.empresa || '',
+        archivo: c.archivo || c.carpeta, url_aviso: /^https:\/\//.test(c.url_aviso || '') ? c.url_aviso : null }));
+    cvs.sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora));
+    this.setState({ cvV: cvs.length ? 'lista' : 'vacio', cvs, cvMax: 40 });
+  }
+  async cvAbrir(cv) {
+    if (this.state.cvOp) return;
+    this.setState({ cvOp: cv.carpeta });
+    // Safari en iPhone: la ventana se abre aquí, de forma síncrona; la URL se le asigna cuando llega.
+    let w = null; try { w = window.open('', '_blank'); } catch (e) {}
+    const r = await this.servidor('/cvs/enlace', 'POST', { carpeta: cv.carpeta });
+    this.setState({ cvOp: null });
+    const url = r.ok && r.datos && /^https:\/\//.test(r.datos.url || '') ? r.datos.url : null;
+    if (url) { if (w && !w.closed) w.location = url; else window.location.href = url; return; }
+    if (w) try { w.close(); } catch (e) {}
+    this.toast('No pude abrir el PDF.', () => { this.setState({ toast: null }); this.cvAbrir(cv); }, 'Reintentar', 5000);
+  }
+  cvAviso(cv) {
+    if (!cv.url_aviso) { this.toast('Este CV no tiene aviso guardado', null, '', 2800); return; }
+    window.open(cv.url_aviso, '_blank', 'noopener');
+  }
+  cvVals(enBandeja, nOfertas) {
+    const S = this.state, set = o => this.setState(o), PAGINA = 40;
+    const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+    const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const enCv = S.bv === 'cv', cvs = S.cvs || [], hoy = this.cvHoy(), rango = S.cvR || 'todos', qq = S.cvQ || '';
+    const q = qq.trim().toLowerCase(), lista = S.cvV === 'lista', max = S.cvMax || PAGINA;
+    const enRango = (c, r) => r === 'hoy' ? c.fecha === hoy : r === 'semana' ? this.cvDif(c.fecha) <= 6 : true;
+    const filtrados = cvs.filter(c => enRango(c, rango) && (!q || (c.titulo + ' ' + c.empresa).toLowerCase().includes(q)));
+    const vis = lista ? filtrados.slice(0, max) : [];
+    const grupos = [];
+    vis.forEach(c => { let g = grupos.find(x => x.f === c.fecha); if (!g) grupos.push(g = { f: c.fecha, items: [] }); g.items.push(c); });
+    const G = grupos.map(g => {
+      const d = new Date(g.f + 'T12:00'), n = this.cvDif(g.f), dia = DIAS[d.getDay()], num = d.getDate();
+      const tit = n === 0 ? 'HOY · ' + dia.toUpperCase() + ' ' + num : n === 1 ? 'AYER · ' + dia.toUpperCase() + ' ' + num : (dia + ' ' + num + ' ' + MES[d.getMonth()].slice(0, 3)).toUpperCase();
+      return { tit, n: g.items.length + ' CV', items: g.items.map(c => {
+        const opening = S.cvOp === c.carpeta;
+        return { titulo: c.titulo, empresa: c.empresa, hora: c.hora, opening, idle: !opening, op: S.cvOp && !opening ? '.5' : '1', off: !!S.cvOp && !opening,
+          aria: 'Abrir el PDF de ' + c.titulo + ', ' + c.empresa, hasAviso: !!c.url_aviso, sinAviso: !c.url_aviso,
+          abrir: () => this.cvAbrir(c), aviso: () => this.cvAviso(c) };
+      }) };
+    });
+    const rangos = [['todos', '30 días'], ['hoy', 'Hoy'], ['semana', '7 días']].map(([k, t]) => { const on = rango === k;
+      return { t, n: cvs.filter(c => enRango(c, k)).length, ap: on ? 'true' : 'false', bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : '#DCE2EA', pick: () => set({ cvR: k, cvMax: PAGINA }) }; });
+    const ajustes = () => this.openToken();
+    const err = S.cvErr === 'acceso'
+      ? { icon: 'key_off', tit: 'Falta configurar el servidor', txt: 'Para ver tus CV, la app necesita la dirección del servidor y tu token. Se configuran una sola vez en Ajustes.', prim: { t: 'Ir a Ajustes', icon: 'settings', act: ajustes }, sec: { t: 'Reintentar', act: () => this.cvCargar() } }
+      : { icon: 'wifi_off', tit: 'No pude traer tus CV', txt: 'Parece que no hay conexión. Revisa tu señal y vuelve a intentarlo.', prim: { t: 'Reintentar', icon: 'refresh', act: () => this.cvCargar() }, sec: { t: 'Revisar Ajustes', act: ajustes } };
+    const resto = filtrados.length - vis.length;
+    const seg = on => ({ ap: on ? 'true' : 'false', bg: on ? '#2C3E50' : 'transparent', fg: on ? '#fff' : '#3C4552', nfg: on ? '#D8BE8A' : '#5A6472' });
+    return {
+      bOfe: !enCv, bCv: enCv, cvSegO: seg(!enCv), cvSegC: seg(enCv), cvIrOfertas: () => this.cvVista('ofertas'), cvIrCv: () => this.cvVista('cv'),
+      cvNOfertas: nOfertas, cvTotal: cvs.length, cvHasTotal: lista,
+      cvShowTools: lista, cvRangos: rangos, cvBuscar: !!S.cvBuscar, cvQ: qq, cvHasQ: !!qq, cvQRef: this.cvQRef,
+      cvTogBuscar: () => { const b = !S.cvBuscar; set({ cvBuscar: b, cvQ: b ? qq : '' }); if (b) setTimeout(() => this.cvQRef.current && this.cvQRef.current.focus(), 50); },
+      cvOnQ: e => set({ cvQ: e.target.value, cvMax: PAGINA }), cvClearQ: () => set({ cvQ: '' }),
+      cvSBg: S.cvBuscar ? '#2C3E50' : '#fff', cvSFg: S.cvBuscar ? '#fff' : '#2C3E50', cvSBd: S.cvBuscar ? '#2C3E50' : '#DCE2EA',
+      cvGroups: G, cvNoRes: lista && filtrados.length === 0, cvNoResTxt: q ? 'Ningún CV coincide con «' + qq.trim() + '».' : 'No hay CV armados en este rango.',
+      cvHasMas: resto > 0, cvMasTxt: 'Ver ' + Math.min(resto, PAGINA) + ' más', cvVerMas: () => set({ cvMax: max + PAGINA }),
+      cvShowHint: G.length > 0,
+      cvIsCarga: S.cvV === 'cargando', cvIsVacio: S.cvV === 'vacio', cvIsErr: S.cvV === 'error', cvErr: err,
+      cvSk: [{ w: '78%', d: '0s' }, { w: '62%', d: '.2s' }, { w: '70%', d: '.4s' }, { w: '55%', d: '.6s' }],
+      showExtras: enBandeja && !enCv
     };
   }
 }
