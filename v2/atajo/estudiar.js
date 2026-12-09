@@ -57,6 +57,15 @@ var AT = (function () {
   }
   function tieneControles(n) { return !!(n.querySelector && n.querySelector('input,select,textarea')) || /^(input|select|textarea|button|script|style)$/i.test(n.tagName); }
   // 08/12 FinderHR: el editor de texto enriquecido (Quill) trae su barra de formato entre la etiqueta y el campo; la barra no es la etiqueta ni la tapa.
+  /* 09/12/2026 FinderHR: el textarea oculto (d-none) que guarda el valor de Quill va entre la pregunta y el editor; un control oculto no es
+     «otro campo» y no corta la búsqueda de la pregunta. */
+  function esOculto(n) { return /^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName) && (n.type === 'hidden' || !visible(n)); }
+  function tieneControlesVisibles(n) {
+    var cs;
+    if (esOculto(n) || !tieneControles(n)) return false;
+    cs = n.querySelectorAll ? lista(n.querySelectorAll('input,select,textarea')) : [];
+    return !cs.length || cs.some(function (c) { return !esOculto(c); });
+  }
   function esBarra(n) { return n.nodeType === 1 && (n.getAttribute('role') === 'toolbar' || /(^|\s)(ql-toolbar|tox-toolbar|ck-toolbar|toolbar)(\s|$)/.test(n.getAttribute('class') || '')); }
   function labelAjeno(p, el) {
     var t = p.htmlFor ? el.getRootNode().getElementById(p.htmlFor) : null;
@@ -68,7 +77,8 @@ var AT = (function () {
       p = n.previousElementSibling;
       while (p) {
         if (esBarra(p)) { p = p.previousElementSibling; continue; }
-        if (tieneControles(p) || (p.tagName === 'LABEL' && labelAjeno(p, el))) return '';
+        if (esOculto(p)) { p = p.previousElementSibling; continue; }
+        if (tieneControlesVisibles(p) || (p.tagName === 'LABEL' && labelAjeno(p, el))) return '';
         t = norm(p.textContent);
         if (t && t.length <= 400) return t;
         p = p.previousElementSibling;
@@ -85,6 +95,33 @@ var AT = (function () {
     }
     return '';
   }
+  /* 09/12/2026 FinderHR: la pregunta puede quedar muchos niveles arriba del editor (la estructura real anida más que textoPrevio). Se toma el
+     último texto visible ANTES del campo en el orden del documento, saltando barras de formato, botones y lo oculto; si antes aparece otro
+     control, no hay etiqueta (sería la de otro campo). */
+  function textoAnterior(el) {
+    var doc = el.ownerDocument, raiz = el.closest ? (el.closest('form') || doc.body) : doc.body, w, n, p, t, vistos = 0;
+    if (!raiz || !doc.createTreeWalker) return '';
+    w = doc.createTreeWalker(raiz, 5, null);
+    w.currentNode = el;
+    while ((n = w.previousNode()) && vistos < 400) {
+      vistos += 1;
+      if (n.nodeType === 1) {
+        if (n.contains(el)) continue;
+        if (/^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName) && !esOculto(n) && !n.closest('.ql-tooltip')) return '';
+        if (n.isContentEditable && n.getAttribute('tabindex') !== '-1' && !/(^|\s)ql-clipboard(\s|$)/.test(n.getAttribute('class') || '')) return '';
+        continue;
+      }
+      p = n.parentElement;
+      if (!p || p.closest('input,select,textarea,button,script,style,svg,[aria-hidden=true],[role=toolbar],.ql-toolbar,.tox-toolbar,.ck-toolbar,.ql-tooltip,.ql-clipboard')) continue;
+      t = norm(n.nodeValue);
+      if (!t || /^[*:]$/.test(t)) continue;
+      if (!visible(p)) continue;
+      t = norm(p.textContent);
+      if (t.length > 300) t = norm(n.nodeValue);
+      if (/[a-záéíóúñ]{2}/i.test(t)) return t.length <= 300 ? t : t.slice(0, 300);
+    }
+    return '';
+  }
   function etiquetaDe(el) {
     var t = labelFor(el) || labelEnvolvente(el), fs, lg;
     if (!t && el.getAttribute('aria-labelledby')) t = porIds(el, el.getAttribute('aria-labelledby'));
@@ -95,6 +132,7 @@ var AT = (function () {
       if (lg && fs.querySelectorAll('input:not([type=radio]):not([type=checkbox]):not([type=hidden]),select,textarea').length === 1) t = textoSinControles(lg);
     }
     if (!t) t = textoPrevio(el);
+    if (!t) t = textoAnterior(el);
     if (!t) t = norm(el.getAttribute('placeholder'));
     if (!t) t = norm(el.getAttribute('title'));
     if (!t) t = norm(el.getAttribute('autocomplete') || el.name || el.id);
@@ -593,7 +631,7 @@ var AT = (function () {
   function base64url(texto) {
     return btoa(unescape(encodeURIComponent(texto))).split('+').join('-').split('/').join('_').replace(/=+$/, '');
   }
-  return { campos: campos, leer: leer, rellenar: rellenar, aviso: aviso, resumen: resumen, base64url: base64url, soloCopiar: soloCopiar, norm: norm };
+  return { campos: campos, leer: leer, rellenar: rellenar, aviso: aviso, resumen: resumen, base64url: base64url, soloCopiar: soloCopiar, norm: norm, textoAnterior: textoAnterior };
 })();
 try {
   var datos = AT.leer(document);
