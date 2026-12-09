@@ -84,7 +84,7 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 <sc-for list="{{ g.cards }}" as="c" hint-placeholder-count="4">
 <button onClick="{{ c.open }}" style="width:100%;text-align:left;background:#fff;border:0;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;cursor:pointer;color:#1B2430;transition:transform .12s" style-active="transform:scale(.985)">
 <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start">
-<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:15.5px;font-weight:800;line-height:1.25;text-wrap:pretty">{{ c.cargo }}</span><span style="font-size:12.5px;color:#5A6472">{{ c.empresa }} · {{ c.portal }}</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-size:15.5px;font-weight:800;line-height:1.25;text-wrap:pretty">{{ c.cargo }}</span><span style="font-size:12.5px;color:#5A6472">{{ c.empresa }} · {{ c.portalPub }}</span></div>
 <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px"><span style="font-size:18px;font-weight:800;line-height:1;color:#2C3E50;font-variant-numeric:tabular-nums">{{ c.pts }}</span><span style="font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:{{ c.mBg }};color:{{ c.mFg }};white-space:nowrap">{{ c.modoTxt }}</span></div>
 </div>
 <span style="font-size:12.5px;color:#3C4552;line-height:1.4;text-wrap:pretty">{{ c.raz }}</span>
@@ -150,7 +150,7 @@ textarea,input,button{font-family:'Figtree',sans-serif}
 
 <sc-if value="{{ R.showHead }}"><div style="background:#fff;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px">
 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:{{ R.mBg }};color:{{ R.mFg }}">{{ R.modoTxt }}</span><span style="font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:#2C3E50;color:#fff;font-variant-numeric:tabular-nums">Puntaje {{ R.pts }}</span></div>
-<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-.01em;text-wrap:balance">{{ R.cargo }}</span><span style="font-size:14px;color:#5A6472">{{ R.empresa }} · {{ R.portal }}</span><sc-if value="{{ R.hayMarcas }}"><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:3px"><sc-for list="{{ R.marcas }}" as="z"><span style="padding:2px 9px;border-radius:999px;background:#FFF3DC;color:#8A5A12;font-size:12px;font-weight:700">{{ z }}</span></sc-for></div></sc-if></div>
+<div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-.01em;text-wrap:balance">{{ R.cargo }}</span><span style="font-size:14px;color:#5A6472">{{ R.empresa }} · {{ R.portalPub }}</span><sc-if value="{{ R.hayMarcas }}"><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:3px"><sc-for list="{{ R.marcas }}" as="z"><span style="padding:2px 9px;border-radius:999px;background:#FFF3DC;color:#8A5A12;font-size:12px;font-weight:700">{{ z }}</span></sc-for></div></sc-if></div>
 <button onClick="{{ R.verAviso }}" style="align-self:flex-start;display:flex;gap:6px;align-items:center;min-height:40px;padding:0;border:0;background:transparent;color:#2378B5;font-size:14px;font-weight:700;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">open_in_new</span>Ver aviso original</button>
 <sc-if value="{{ R.canEdito }}"><button onClick="{{ R.openEdito }}" style="align-self:flex-start;display:flex;gap:6px;align-items:center;min-height:36px;padding:0;border:0;background:transparent;color:#2378B5;font-size:14px;font-weight:700;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">edit</span>Pedir un cambio con /edito</button></sc-if>
 <sc-if value="{{ R.canReportar }}"><button onClick="{{ R.reportar }}" style="align-self:flex-start;display:flex;gap:6px;align-items:center;min-height:36px;padding:0;border:0;background:transparent;color:#2378B5;font-size:14px;font-weight:700;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">flag</span>Reportar problema</button></sc-if>
@@ -448,7 +448,7 @@ class Component extends DCLogic {
 
     const cardOf = x => {
       const it = x.it, Ln = this.lineOf(it, x.st, x.perdido), Mo = MODO[it.modo] || MODO.auto;
-      return { cargo: it.cargo, empresa: it.empresa, portal: it.portal, pts: it.pts == null ? '–' : it.pts, modoTxt: Mo[0], mBg: Mo[1], mFg: Mo[2], raz: it.razones.slice(0, 3).join(' · '),
+      return { cargo: it.cargo, empresa: it.empresa, portal: it.portal, portalPub: it.portal + (it.pubTxt ? ' · ' + it.pubTxt : ''), pts: it.pts == null ? '–' : it.pts, modoTxt: Mo[0], mBg: Mo[1], mFg: Mo[2], raz: it.razones.slice(0, 3).join(' · '),
         lIcon: Ln.icon, lTxt: Ln.t, lFg: Ln.fg, lBg: Ln.bg, lAct: Ln.act, hasAct: !!Ln.act, open: () => openItem(it.id) };
     };
     const groups = rev.length ? [{ hasTit: false, cards: rev.map(cardOf) }] : [];
@@ -546,7 +546,7 @@ class Component extends DCLogic {
       const msgRow = { val: msgVal, onText: e => this.setMsg(it, e.target.value), changed: msgChanged, reset: () => this.setMsg(it, it.msg), err: msgErr || '', hasErr: !!msgErr, bd: msgErr ? '#B3263A' : '#DCE2EA',
         cnt: msgVal.length.toLocaleString('es-CL') + ' / 2.000', cntFg: msgVal.length > 2000 ? '#B3263A' : msgVal.length > 1700 ? '#C0680E' : '#5A6472' };
       R = { recovered: !!S.recovered[it.id] && ch.n > 0, dropDraft: () => { const E2 = { ...this.state.edits }; delete E2[it.id]; this.setEdits(E2); const rc = { ...this.state.recovered }; delete rc[it.id]; set({ recovered: rc }); },
-        cambio: !!it.cambio && full, modoTxt: Mo[0], mBg: Mo[1], mFg: Mo[2], pts: it.pts == null ? '–' : it.pts, cargo: it.cargo, empresa: it.empresa, portal: it.portal, marcas: it.marcas || [], hayMarcas: !!(it.marcas && it.marcas.length), verAviso,
+        cambio: !!it.cambio && full, modoTxt: Mo[0], mBg: Mo[1], mFg: Mo[2], pts: it.pts == null ? '–' : it.pts, cargo: it.cargo, empresa: it.empresa, portal: it.portal, portalPub: it.portal + (it.pubTxt ? ' · ' + it.pubTxt : ''), marcas: it.marcas || [], hayMarcas: !!(it.marcas && it.marcas.length), verAviso,
         hasSteps: false, steps: [],
         showHead: true, showCalza: true, showPrep: prep, showAviso: aviso, showKitSteps: kit && full,
         showMsgFull: full, showForm: full, showSummary: false,
