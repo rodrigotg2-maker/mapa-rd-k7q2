@@ -56,12 +56,19 @@ var AT = (function () {
     return norm(String(ids || '').split(/\s+/).map(function (id) { var n = id ? doc.getElementById(id) : null; return n ? textoSinControles(n) : ''; }).join(' '));
   }
   function tieneControles(n) { return !!(n.querySelector && n.querySelector('input,select,textarea')) || /^(input|select|textarea|button|script|style)$/i.test(n.tagName); }
+  // 08/12 FinderHR: el editor de texto enriquecido (Quill) trae su barra de formato entre la etiqueta y el campo; la barra no es la etiqueta ni la tapa.
+  function esBarra(n) { return n.nodeType === 1 && (n.getAttribute('role') === 'toolbar' || /(^|\s)(ql-toolbar|tox-toolbar|ck-toolbar|toolbar)(\s|$)/.test(n.getAttribute('class') || '')); }
+  function labelAjeno(p, el) {
+    var t = p.htmlFor ? el.getRootNode().getElementById(p.htmlFor) : null;
+    return !!t && t !== el && !(t.type === 'hidden' || (t.tagName === 'TEXTAREA' && !visible(t)));
+  }
   function textoPrevio(el) {
     var n = el, pasos = 0, p, t, hijos, i, acum;
     while (n && n.nodeType === 1 && pasos < 6) {
       p = n.previousElementSibling;
       while (p) {
-        if (tieneControles(p) || (p.tagName === 'LABEL' && p.htmlFor)) return '';
+        if (esBarra(p)) { p = p.previousElementSibling; continue; }
+        if (tieneControles(p) || (p.tagName === 'LABEL' && labelAjeno(p, el))) return '';
         t = norm(p.textContent);
         if (t && t.length <= 400) return t;
         p = p.previousElementSibling;
@@ -154,6 +161,11 @@ var AT = (function () {
     }
     return !!l && visible(l);
   }
+  // La zona del portapapeles de Quill y los editables con tabindex=-1 no son campos que la persona llene.
+  function internoDeEditor(el) {
+    if (!el.hasAttribute || !el.hasAttribute('contenteditable')) return false;
+    return el.getAttribute('tabindex') === '-1' || /(^|\s)ql-clipboard(\s|$)/.test(el.getAttribute('class') || '') || !!(el.closest && el.closest('[aria-hidden=true]'));
+  }
   function util(el) {
     var tag = el.tagName.toLowerCase(), t, ac, nom;
     if (el.disabled) return false;
@@ -166,6 +178,7 @@ var AT = (function () {
     if (/(^|\s)(username|current-password|new-password|one-time-code)/.test(ac)) return false;
     nom = plano(el.getAttribute('name') || '');
     if (NOMBRES_OMITIDOS.test(nom) || NOMBRES_OMITIDOS.test(plano(el.id || ''))) return false;
+    if (internoDeEditor(el)) return false;
     if (enZonaAjena(el)) return false;
     if (/crear alerta|job alert|newsletter|suscrib|filtrar ofertas|buscar empleo/.test(plano(etiquetaDe(el) + ' ' + el.name + ' ' + el.id))) return false;
     return visible(el) || (/^(radio|checkbox)$/.test(String(el.type)) && visibleVinculada(el));
@@ -361,7 +374,15 @@ var AT = (function () {
   function setterNativo(el, v) {
     var w = ventana(el.ownerDocument), tag = el.tagName;
     var proto = tag === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : tag === 'SELECT' ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype;
-    if (el.isContentEditable) { el.textContent = v; return; }
+    if (el.isContentEditable) {
+      // Como si se tecleara: Quill y otros editores escuchan la edición nativa y sincronizan su campo oculto. Si el navegador no lo permite, texto directo.
+      try {
+        var doc = el.ownerDocument, sel = w.getSelection(), r = doc.createRange();
+        r.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(r);
+        if (doc.execCommand('insertText', false, v) && norm(el.textContent) === norm(v)) return;
+      } catch (e) { }
+      el.textContent = v; return;
+    }
     var d = Object.getOwnPropertyDescriptor(proto, 'value');
     if (d && d.set) d.set.call(el, v); else el.value = v;
   }
@@ -617,7 +638,7 @@ AT.v2 = (function () {
     return partes.join(' ');
   }
   function esCV(el) { return /curr[ií]cul|resume|(?:^|[^a-z])cv(?:[^a-z]|$)|\.pdf/i.test(textoCV(el)); }
-  function legible(t) { return /[a-záéíóúñ]{2}/i.test(t) && !/^(?:ember|urn|input|field|resume|jobs-easy-apply)[a-z0-9_:.-]*[0-9][a-z0-9_:.-]*$/i.test(AT.norm(t)) && !/^(seleccionado|selected|resume|cv|radio|checkbox|switch|textbox|control sin etiqueta|ember[0-9]+|input[-_0-9]+)$/i.test(AT.norm(t)); }
+  function legible(t) { return /[a-záéíóúñ]{2}/i.test(t) && !/^(?:ember|urn|input|field|resume|jobs-easy-apply)[a-z0-9_:.-]*[0-9][a-z0-9_:.-]*$/i.test(AT.norm(t)) && !/^(seleccionado|selected|resume|cv|radio|checkbox|switch|textbox|button|control sin etiqueta|ember[0-9]+|input[-_0-9]+)$/i.test(AT.norm(t)); }
   function tarjetasCV(doc) { var out = []; raices(doc).roots.forEach(function (root) { lista(root.querySelectorAll('[role=radio],input[type=radio]')).forEach(function (el) { if (esCV(el)) out.push(el); }); }); return out; }
   function tarjetaPara(doc, nombre) {
     var objetivo = normalNombre(nombre), xs = tarjetasCV(doc), exactas = xs.filter(function (e) { return normalNombre(textoCV(e)).indexOf(objetivo) >= 0; });
@@ -652,8 +673,12 @@ AT.v2 = (function () {
         else if (el.form && lista(el.form.querySelectorAll('input[type=password]')).some(visible)) motivo = 'formulario de acceso o creación de cuenta';
         else if (el.readOnly && !/fecha|date/i.test(et)) motivo = 'campo de solo lectura ajeno a edición';
         else if (el.disabled) motivo = 'control deshabilitado';
+        else if (el.closest('[role=toolbar],.ql-toolbar,.tox-toolbar,.ck-toolbar')) motivo = 'barra de formato de un editor';
+        else if (el.hasAttribute('contenteditable') && (el.getAttribute('tabindex') === '-1' || /(^|\s)ql-clipboard(\s|$)/.test(el.getAttribute('class') || ''))) motivo = 'zona interna de un editor';
+        else if (el.getAttribute('role') === 'button') motivo = 'botón, no campo';
         else if (/^(submit|button|reset|password|search|hidden)$/.test(el.type) && !/radio|checkbox|combobox/.test(tipo)) motivo = 'botón de navegación, envío o control ajeno';
-        else if (el.closest('nav,[role=search],[role=navigation]') || /alerta de empleo|job alert|newsletter|buscar empleo/i.test(et)) motivo = 'alerta, búsqueda o navegación';
+        else if (el.closest('nav,[role=search],[role=navigation]') || /alerta de empleo|job alert|newsletter|buscar empleo|^crear alerta/i.test(et)) motivo = 'alerta, búsqueda o navegación';
+        else if (/^(search for option|selected country|selecciona una ciudad|actualizar sueldo en mi cv)/i.test(et) || /^×/.test(et) || /^select2-[\w-]*-container$/i.test(et) || el.closest('.select2-search,.select2-selection__choice')) motivo = 'buscador o chip de una lista desplegable';
         else if (tipo === 'radio' && el.getAttribute('role') === 'radio' && el.getAttribute('aria-checked') !== 'true' && grupoSeleccionado(el)) motivo = 'alternativa de un grupo que ya tiene selección';
         else if (tipo === 'option' || tipo === 'radiogroup' || tipo === 'listbox' && lista(root.querySelectorAll('[aria-controls]')).some(function (n) { return n.getAttribute('aria-controls') === el.id; })) motivo = 'opción o contenedor de otro control';
         if (motivo) { excluidos.push({ id: rid, etiqueta: et, motivo: motivo }); inventario.push({ id: rid, excluido: true }); return; }
@@ -678,6 +703,81 @@ AT.v2 = (function () {
     r.preguntas = r.foto.controles.filter(function (c) { return c.tipo !== 'archivo' && c.etiqueta_legible && (!c.valor || soloPrefijo(c.valor) || c.error) && !(/\.pdf/i.test(c.etiqueta) && c.tipo === 'radio'); }).map(function (c) { return { id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: c.opciones, max: c.max, requerido: c.requerido, formato: c.formato }; });
     if (new TextEncoder().encode(JSON.stringify(r)).length > 60000) throw new Error('Formulario mayor de 60 KB: no se omitieron campos; divide la postulación por pasos');
     return r;
+  }
+  /* 08/12/2026: burbuja «Poner». Tras Rellenar la página queda atenta: al tocar un campo, abajo (sobre el teclado) aparece la respuesta preparada para ese campo y un botón que la escribe ahí. Nunca envía nada. */
+  function escribirEditable(doc, el, v) {
+    el.focus();
+    try { var sel = doc.defaultView.getSelection(), rg = doc.createRange(); rg.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(rg); if (doc.execCommand('insertText', false, v) && AT.norm(el.textContent) === AT.norm(v)) return; } catch (x) { }
+    el.textContent = v;
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+  }
+  function burbuja(doc, acciones) {
+    var porId = {}, porEtiqueta = {};
+    acciones.forEach(function (a) {
+      var ok = a.accion !== 'dejar_a_rodrigo' && a.valor != null && AT.norm(a.valor);
+      var dato = ok ? { valor: String(a.valor) } : { motivo: a.motivo || '' };
+      porId[a.id] = dato;
+      if (ok && a.etiqueta) porEtiqueta[normalNombre(a.etiqueta)] = dato;
+    });
+    doc.__atBurbujaDatos = { porId: porId, porEtiqueta: porEtiqueta };
+    if (doc.__atBurbuja) return doc.__atBurbuja;
+    var w = doc.defaultView, caja = doc.createElement('div'), texto = doc.createElement('div'), boton = doc.createElement('button'), cerrar = doc.createElement('button'), actual = null, timer = null;
+    caja.setAttribute('data-at-burbuja', '1');
+    caja.style.cssText = 'position:fixed;left:8px;right:8px;z-index:2147483647;display:none;align-items:center;gap:10px;background:#1E2B38;color:#fff;border-radius:14px;padding:10px 12px;font:15px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35)';
+    texto.style.cssText = 'flex:1;max-height:5.5em;overflow:auto;word-break:break-word';
+    boton.type = 'button'; boton.textContent = 'Poner';
+    boton.style.cssText = 'border:0;border-radius:10px;background:#fff;color:#1E2B38;font:800 15px -apple-system,system-ui,sans-serif;padding:10px 14px;min-height:44px';
+    cerrar.type = 'button'; cerrar.textContent = '×'; cerrar.setAttribute('aria-label', 'Cerrar');
+    cerrar.style.cssText = 'border:0;background:transparent;color:#fff;font:22px -apple-system,system-ui,sans-serif;min-width:36px;min-height:44px';
+    caja.appendChild(texto); caja.appendChild(boton); caja.appendChild(cerrar);
+    ['pointerdown', 'mousedown', 'touchstart'].forEach(function (t) { caja.addEventListener(t, function (e) { if (e.cancelable) e.preventDefault(); }, { passive: false }); });
+    function ubicar() {
+      var vv = w.visualViewport;
+      if (vv) { caja.style.bottom = 'auto'; caja.style.top = Math.max(8, vv.offsetTop + vv.height - caja.offsetHeight - 8) + 'px'; }
+      else { caja.style.top = 'auto'; caja.style.bottom = '8px'; }
+    }
+    function ocultar() { caja.style.display = 'none'; actual = null; }
+    function mostrar(t, conBoton) {
+      var et = actual && actual.c ? AT.norm(actual.c.etiqueta).replace(/\*$/, '') : '';
+      texto.textContent = '';
+      if (et) { var s = doc.createElement('div'); s.textContent = et; s.style.cssText = 'font-size:12px;opacity:.7;margin-bottom:2px'; texto.appendChild(s); }
+      texto.appendChild(doc.createTextNode(t)); boton.style.display = conBoton ? '' : 'none'; caja.style.display = 'flex'; ubicar(); }
+    function control(el) {
+      var f = foto(doc, true), id, n;
+      for (id in f.nodos) { n = f.nodos[id]; if (n.el === el || (n.reg && n.reg.els.indexOf(el) >= 0) || (n.el.isContentEditable && n.el.contains(el))) return { id: id, nodo: n, etiqueta: (f.controles.filter(function (c) { return c.id === id; })[0] || {}).etiqueta || '' }; }
+      return null;
+    }
+    function datoPara(c) {
+      var d = doc.__atBurbujaDatos, x = d.porId[c.id];
+      if (x && x.valor) return x;
+      return d.porEtiqueta[normalNombre(c.etiqueta)] || x || null;
+    }
+    function alTocar(e) {
+      if (caja.contains(e.target)) return;
+      clearTimeout(timer);
+      var c = control(e.target);
+      if (!c) { ocultar(); return; }
+      var d = datoPara(c);
+      actual = { c: c, d: d };
+      if (d && d.valor) mostrar(d.valor, true);
+      else mostrar('No tengo una respuesta guardada para esta pregunta: escríbela tú.', false);
+    }
+    doc.addEventListener('focusin', alTocar, true);
+    doc.addEventListener('click', function (e) { if (!caja.contains(e.target) && control(e.target)) alTocar(e); }, true);
+    doc.addEventListener('focusout', function () { timer = w.setTimeout(function () { var a = doc.activeElement; if (!a || a === doc.body || !control(a)) ocultar(); }, 200); }, true);
+    if (w.visualViewport) { w.visualViewport.addEventListener('resize', function () { if (actual) ubicar(); }); w.visualViewport.addEventListener('scroll', function () { if (actual) ubicar(); }); }
+    cerrar.addEventListener('click', ocultar);
+    boton.addEventListener('click', function () {
+      if (!actual || !actual.d || !actual.d.valor) return;
+      var n = actual.c.nodo, v = actual.d.valor, este = actual;
+      function hecho(ok) { if (actual !== este) return; mostrar(ok ? 'Listo ✓' : 'No pude escribirla aquí. Respuesta: ' + v, !ok); if (ok) w.setTimeout(function () { if (actual === este) ocultar(); }, 1200); }
+      if (n.reg) { AT.rellenar(doc, { respuestas: [{ id: n.reg.id, ok: true, respuesta: v }] }, function (r) { hecho(!(r.no_llenadas || []).some(function (x) { return x.id === n.reg.id; })); }); return; }
+      if (n.el.isContentEditable) { escribirEditable(doc, n.el, v); hecho(AT.norm(n.el.textContent) === AT.norm(v)); return; }
+      hecho(false);
+    });
+    doc.body.appendChild(caja);
+    doc.__atBurbuja = caja;
+    return caja;
   }
   function rellenar(doc, datos, listo) {
     if (typeof datos === 'string') { var original = datos; try { datos = JSON.parse(datos); } catch (e) { try { datos = JSON.parse(decodeURIComponent(escape(atob(datos)))); } catch (x) { AT.rellenar(doc, original, listo); return; } } }
@@ -708,7 +808,7 @@ AT.v2 = (function () {
           if (n.el.tagName === 'BUTTON' && n.el.type !== 'button') { motivos[a.id] = 'botón que podría enviar'; return; }
           var quiere = !/^(no|false|0)$/i.test(String(a.valor));
           if ((n.el.getAttribute('aria-checked') === 'true') !== quiere) n.el.click();
-        } else if (n.el.isContentEditable) { n.el.focus(); n.el.textContent = String(a.valor); n.el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' })); n.el.dispatchEvent(new Event('change', { bubbles: true })); n.el.blur(); }
+        } else if (n.el.isContentEditable) { n.el.focus(); try { var sel = doc.defaultView.getSelection(), rg = doc.createRange(); rg.selectNodeContents(n.el); sel.removeAllRanges(); sel.addRange(rg); if (!doc.execCommand('insertText', false, String(a.valor)) || AT.norm(n.el.textContent) !== AT.norm(a.valor)) n.el.textContent = String(a.valor); } catch (x) { n.el.textContent = String(a.valor); } n.el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' })); n.el.dispatchEvent(new Event('change', { bubbles: true })); n.el.blur(); }
         else { motivos[a.id] = 'control sin escritura segura'; return; }
         puestos[a.id] = true;
       });
@@ -731,6 +831,7 @@ AT.v2 = (function () {
         if (datos.cv && tarjetasCV(doc).length && !seleccionarCV(doc, datos.cv.nombre)) pendientes.push({ etiqueta: 'CV ajustado', motivo: 'Marca tú el CV ' + datos.cv.nombre });
         fin.barreras.forEach(function (b) { pendientes.push(b); });
         var solicitud = leer(doc); solicitud.foto = fin; solicitud.vuelta = Math.min(3, (datos.vuelta || 0) + 1);
+        try { burbuja(doc, acciones); } catch (x) { }
         listo({ solicitud: solicitud, mensaje: datos.mensaje, modo: 'rellenar', total: fin.controles.length, llenadas: llenos, no_llenadas: pendientes, cv: cv, vueltas: vueltas, foto: fin });
       });
     }
@@ -742,7 +843,7 @@ AT.v2 = (function () {
     if (!r.no_llenadas.length) return 'Listo: revisa y postula' + (r.cv ? '. Adjunté ' + r.cv + '.' : '');
     return (r.cv ? 'Adjunté ' + r.cv + '. ' : '') + 'Quedan ' + r.no_llenadas.length + ': toca Rellenar otra vez. ' + r.no_llenadas.map(function (x) { return x.etiqueta + ' (' + x.motivo + ')'; }).join('; ');
   }
-  return { foto: foto, leer: leer, rellenar: rellenar, resumen: resumen };
+  return { foto: foto, leer: leer, rellenar: rellenar, resumen: resumen, burbuja: burbuja };
 })();
 try {
   completion(JSON.stringify(AT.v2.leer(document)));

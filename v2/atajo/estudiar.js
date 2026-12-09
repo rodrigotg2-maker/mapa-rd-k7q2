@@ -56,12 +56,19 @@ var AT = (function () {
     return norm(String(ids || '').split(/\s+/).map(function (id) { var n = id ? doc.getElementById(id) : null; return n ? textoSinControles(n) : ''; }).join(' '));
   }
   function tieneControles(n) { return !!(n.querySelector && n.querySelector('input,select,textarea')) || /^(input|select|textarea|button|script|style)$/i.test(n.tagName); }
+  // 08/12 FinderHR: el editor de texto enriquecido (Quill) trae su barra de formato entre la etiqueta y el campo; la barra no es la etiqueta ni la tapa.
+  function esBarra(n) { return n.nodeType === 1 && (n.getAttribute('role') === 'toolbar' || /(^|\s)(ql-toolbar|tox-toolbar|ck-toolbar|toolbar)(\s|$)/.test(n.getAttribute('class') || '')); }
+  function labelAjeno(p, el) {
+    var t = p.htmlFor ? el.getRootNode().getElementById(p.htmlFor) : null;
+    return !!t && t !== el && !(t.type === 'hidden' || (t.tagName === 'TEXTAREA' && !visible(t)));
+  }
   function textoPrevio(el) {
     var n = el, pasos = 0, p, t, hijos, i, acum;
     while (n && n.nodeType === 1 && pasos < 6) {
       p = n.previousElementSibling;
       while (p) {
-        if (tieneControles(p) || (p.tagName === 'LABEL' && p.htmlFor)) return '';
+        if (esBarra(p)) { p = p.previousElementSibling; continue; }
+        if (tieneControles(p) || (p.tagName === 'LABEL' && labelAjeno(p, el))) return '';
         t = norm(p.textContent);
         if (t && t.length <= 400) return t;
         p = p.previousElementSibling;
@@ -154,6 +161,11 @@ var AT = (function () {
     }
     return !!l && visible(l);
   }
+  // La zona del portapapeles de Quill y los editables con tabindex=-1 no son campos que la persona llene.
+  function internoDeEditor(el) {
+    if (!el.hasAttribute || !el.hasAttribute('contenteditable')) return false;
+    return el.getAttribute('tabindex') === '-1' || /(^|\s)ql-clipboard(\s|$)/.test(el.getAttribute('class') || '') || !!(el.closest && el.closest('[aria-hidden=true]'));
+  }
   function util(el) {
     var tag = el.tagName.toLowerCase(), t, ac, nom;
     if (el.disabled) return false;
@@ -166,6 +178,7 @@ var AT = (function () {
     if (/(^|\s)(username|current-password|new-password|one-time-code)/.test(ac)) return false;
     nom = plano(el.getAttribute('name') || '');
     if (NOMBRES_OMITIDOS.test(nom) || NOMBRES_OMITIDOS.test(plano(el.id || ''))) return false;
+    if (internoDeEditor(el)) return false;
     if (enZonaAjena(el)) return false;
     if (/crear alerta|job alert|newsletter|suscrib|filtrar ofertas|buscar empleo/.test(plano(etiquetaDe(el) + ' ' + el.name + ' ' + el.id))) return false;
     return visible(el) || (/^(radio|checkbox)$/.test(String(el.type)) && visibleVinculada(el));
@@ -361,7 +374,15 @@ var AT = (function () {
   function setterNativo(el, v) {
     var w = ventana(el.ownerDocument), tag = el.tagName;
     var proto = tag === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : tag === 'SELECT' ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype;
-    if (el.isContentEditable) { el.textContent = v; return; }
+    if (el.isContentEditable) {
+      // Como si se tecleara: Quill y otros editores escuchan la edición nativa y sincronizan su campo oculto. Si el navegador no lo permite, texto directo.
+      try {
+        var doc = el.ownerDocument, sel = w.getSelection(), r = doc.createRange();
+        r.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(r);
+        if (doc.execCommand('insertText', false, v) && norm(el.textContent) === norm(v)) return;
+      } catch (e) { }
+      el.textContent = v; return;
+    }
     var d = Object.getOwnPropertyDescriptor(proto, 'value');
     if (d && d.set) d.set.call(el, v); else el.value = v;
   }

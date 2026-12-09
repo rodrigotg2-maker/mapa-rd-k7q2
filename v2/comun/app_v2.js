@@ -190,6 +190,8 @@
     { k: 'mrell', f: 'marcador_rellenar.txt', t: 'Marcador «Rellenar» (Chrome)', d: 'Rellena con lo último que copiaste desde aquí.' }];
   var ID_OFERTA = /^[A-Za-z0-9_.:-]{1,60}$/;
   var FUENTES_PR = { contacto: 'Tu dato de contacto', renta: 'Calculada para este cargo', banco: 'Tus respuestas guardadas', regla: 'Regla fija', agente: 'Redactada por el agente' };
+  var NOM_MARCA = { republicado: 'Republicado', sin_empresa: 'Sin empresa' };      // marcas anti aviso fantasma: solo se muestran, nunca ocultan un aviso
+  function marcasDe(v) { return arr(v).map(function (m) { return txt(m); }).filter(function (m, i, a) { return NOM_MARCA[m] && a.indexOf(m) === i; }).map(function (m) { return NOM_MARCA[m]; }); }
   function escalonOk(e) { return e === 'propuesta' ? 'propuesta' : (e === 0 || e === 1 || e === 2 || e === 3) ? e : 0; }
   /** Las preguntas reales de un aviso (lo que dejó el servidor) con su respuesta lista: {generado, items:[{id, etiqueta, respuesta, ok, fuente, motivo}]} o null. */
   function preguntasRealesDe(p) {
@@ -431,10 +433,10 @@
     function base(x, extra) {
       var ref = refOk(x.ref) ? x.ref : '';
       return Object.assign({ id: ref || ('sr' + (++n)), ref: ref, sinRef: !ref, estadoReal: txt(x.estado), cargo: txt(x.titulo), empresa: txt(x.empresa), portal: nombrePortal(x.portal),
-        portalKey: clavePortal(x.portal), pts: num(x.puntaje), enlace: urlOk(x.enlace), fecha: txt(x.fecha), razones: [], brechas: [], msg: '', form: [], cambio: false, motivo: '', listo: '',
+        portalKey: clavePortal(x.portal), pts: num(x.puntaje), enlace: urlOk(x.enlace), fecha: txt(x.fecha), razones: [], brechas: [], marcas: [], msg: '', form: [], cambio: false, motivo: '', listo: '',
         previsto: null, terminar: false, msgReq: false, avisoTxt: '', c: 0, rev: true, listaKit: false, cvPdf: cvPdfDe(x.cv_pdf),
         modalidad: modalidadDe(x.modalidad), jornada: jornadaDe(x.jornada), ubicacion: txt(x.ubicacion).slice(0, 80), region: regionOk(x.region),
-        escalon: escalonOk(x.escalon), pr: preguntasRealesDe(x.preguntas_reales), rid: ID_OFERTA.test(txt(x.id)) ? txt(x.id) : '' }, extra);
+        escalon: escalonOk(x.escalon), pr: preguntasRealesDe(x.preguntas_reales), rid: ID_OFERTA.test(txt(x.id)) ? txt(x.id) : '', sinIa: x.sin_ia === true }, extra);
     }
     function modoDe(m, key) { return m === 'asistida' || (portInfo[key] && portInfo[key].asistido === true) ? 'asist' : 'auto'; }
 
@@ -444,8 +446,9 @@
       var br = txt(b.brechas).trim();
       it.razones = txt(b.por_que).split(/\s*,\s*/).filter(Boolean).map(function (t) { return t.charAt(0).toUpperCase() + t.slice(1); });
       it.brechas = br && !/^sin\b/i.test(br) ? [br] : [];
+      it.marcas = marcasDe(b.marcas);
       it.msg = txt(b.mensaje);
-      it.modo = SIN_POSTULADOR[key] ? 'aviso' : modoDe(txt(b.modo), key);
+      it.modo = SIN_POSTULADOR[key] || txt(b.modo) === 'aviso' ? 'aviso' : modoDe(txt(b.modo), key);   // 'aviso' también lo manda el VPS en el modo sin IA (via_envio aviso_portal)
       var est = txt(b.estado) || 'en_bandeja';
       if (pv && pv.edicion && num(pv.edicion.cambios) > 0) it.c = pv.edicion.cambios;
       if (it.modo === 'aviso') { it.st0 = 'solo_aviso'; items.push(it); return; }
@@ -488,7 +491,7 @@
     arr(priv.postulaciones).forEach(function (x) {
       if (!x || typeof x !== 'object') return;
       var it = base(x), key = it.portalKey, info = portInfo[key] || null, pv = de(previstos, x);
-      it.modo = modoDe(txt(x.modo), key);
+      it.modo = modoDe(txt(x.modo) === 'aviso' ? '' : txt(x.modo), key);
       var e = txt(x.estado); it.st0 = e === 'aprobada' ? 'en_cola' : e;
       it.rev = false;
       if (pv && pv.edicion && num(pv.edicion.cambios) > 0) it.c = pv.edicion.cambios;
@@ -850,6 +853,7 @@
       var G = ['#3C4552', '#EEF1F5'], O = ['#8A4B0B', '#FBE3C8'];
       if (perdido && st !== 'kit_enviado') return L('help', (st === 'preparado' ? 'Formulario listo. ' : '') + '¿No alcanzaste a tocar Submit?', O[0], O[1], st === 'preparado' ? 'Postular de nuevo' : 'Revisar de nuevo');
       if (st === 'preparando') return L('hourglass_top', 'Preparando formulario… listo cerca de ' + (it.listo || '…'), G[0], G[1]);
+      if (st === 'solo_aviso' && it.sinIa) return L('open_in_new', 'Abre el aviso y usa tu Atajo', '#1D4E73', '#E3EFF9');
       if (st === 'solo_aviso') return L('info', 'Todavía no se postula desde la app', G[0], G[1]);
       if (st === 'en_revision_portal' && it.aprobable) return L('send', 'Formulario aún no preparado: puedes postular igual y te llega la captura', G[0], G[1]);
       if (st === 'en_revision_portal') return L('pending', 'En revisión: todavía no se puede preparar', G[0], G[1]);
