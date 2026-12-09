@@ -327,6 +327,12 @@
     var M = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
     return (+a[3]) + ' ' + M[+a[2] - 1] + (a[1] !== txt(hoy).slice(0, 4) ? ' ' + a[1] : '');
   }
+  /** «publicado hoy / ayer / hace N días» desde la fecha de publicación del aviso (AAAA-MM-DD); '' sin fecha o con fecha futura. */
+  function publicadoTxt(f, hoy) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(txt(f))) return '';
+    var d = diasEntre(f, hoy);
+    return d === null || d < 0 ? '' : d === 0 ? 'publicado hoy' : d === 1 ? 'publicado ayer' : 'publicado hace ' + d + ' días';
+  }
   function fechaTxt(f, hoy) { var d = diasEntre(f, hoy); return d === null ? '' : d === 0 ? 'Hoy' : d === 1 ? 'Ayer' : fechaCorta(f, hoy); }
   function fechaHora(iso, hoy) { if (!iso) return ''; var d = diasEntre(iso, hoy), h = hora(iso); return ((d === 0 ? 'Hoy' : d === 1 ? 'Ayer' : fechaCorta(iso, hoy)) + ' ' + h).trim(); }
 
@@ -436,7 +442,8 @@
         portalKey: clavePortal(x.portal), pts: num(x.puntaje), enlace: urlOk(x.enlace), fecha: txt(x.fecha), razones: [], brechas: [], marcas: [], msg: '', form: [], cambio: false, motivo: '', listo: '',
         previsto: null, terminar: false, msgReq: false, avisoTxt: '', c: 0, rev: true, listaKit: false, cvPdf: cvPdfDe(x.cv_pdf),
         modalidad: modalidadDe(x.modalidad), jornada: jornadaDe(x.jornada), ubicacion: txt(x.ubicacion).slice(0, 80), region: regionOk(x.region),
-        escalon: escalonOk(x.escalon), pr: preguntasRealesDe(x.preguntas_reales), rid: ID_OFERTA.test(txt(x.id)) ? txt(x.id) : '', sinIa: x.sin_ia === true }, extra);
+        escalon: escalonOk(x.escalon), pr: preguntasRealesDe(x.preguntas_reales), rid: ID_OFERTA.test(txt(x.id)) ? txt(x.id) : '', sinIa: x.sin_ia === true,
+        pubTxt: publicadoTxt(x.publicada, hoy) }, extra);
     }
     function modoDe(m, key) { return m === 'asistida' || (portInfo[key] && portInfo[key].asistido === true) ? 'asist' : 'auto'; }
 
@@ -1212,7 +1219,7 @@
     return { marcas: marcas, tab: tab, sel: sel, scroll: scroll };
   }
 
-  return { escalonOk: escalonOk, preguntasRealesDe: preguntasRealesDe, atajoDe: atajoDe, marcadorDeHash: marcadorDeHash, comoResponder: comoResponder, esquemaChrome: esquemaChrome, esquemaSafari: esquemaSafari, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, jornadaDe: jornadaDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
+  return { publicadoTxt: publicadoTxt, escalonOk: escalonOk, preguntasRealesDe: preguntasRealesDe, atajoDe: atajoDe, marcadorDeHash: marcadorDeHash, comoResponder: comoResponder, esquemaChrome: esquemaChrome, esquemaSafari: esquemaSafari, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, jornadaDe: jornadaDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
     abrir: abrir, largoFrase: largoFrase, claveGuardada: claveGuardada, guardarClave: guardarClave, olvidarClave: olvidarClave, cifrarBorrador: cifrarBorrador,
     descifrarBorrador: descifrarBorrador, urlV3: urlV3, tokenOk: tokenOk, guardarToken: guardarToken, leerToken: leerToken, issueDeUrl: issueDeUrl, crearIssue: crearIssue,
     issueReporte: issueReporte, reporteDe: reporteDe, abrirCV: abrirCV, CATEGORIAS: CATEGORIAS, MAX_REPORTE: MAX_REPORTE, API_ISSUES: API_ISSUES, LS_TOKEN: LS_TOKEN, esIOS: esIOS, entregarArchivo: entregarArchivo, cifrarTexto: cifrarTexto, descifrarTexto: descifrarTexto, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, filaDeCampo: filaDeCampo, sinPregunta: sinPregunta, enPrueba: enPrueba, montoOk: montoOk,
