@@ -480,7 +480,10 @@ class Component extends DCLogic {
       else if (aviso && it.aprobable && !it.sinRef) {
         N('science', this.prueba(it) ? 'Se llenará en el portal y te llega la captura por Telegram.' : 'Se envía de verdad, sin que veas el formulario antes.', GR);
         main = { t: 'Postular', icon: 'send', on: true, act: () => this.openAprobar(it) };
-      } else if (aviso) main = it.sinIa ? { t: 'Abrir aviso en el portal', icon: 'open_in_new', on: !!it.enlace, act: verAviso } : { t: 'Ver aviso original', icon: 'open_in_new', sec: true, on: !!it.enlace, act: verAviso };
+      } else if (aviso && it.sinIa) {       // pedido 09/12: el «Solo aviso» se postula con el Atajo en el portal; «Ya postulé» lo marca (como el kit)
+        if (it.enlace) pre = { t: 'Abrir aviso', icon: 'open_in_new', act: verAviso };
+        main = { t: 'Ya postulé', icon: 'check', sec: !!it.enlace, on: !it.sinRef, act: () => { if (this.decidirV3(it, 'postule')) { set({ sel: null }); this.toast('Marqué «Ya postulé»: toca Submit en GitHub.'); } } };
+      } else if (aviso) main = { t: 'Ver aviso original', icon: 'open_in_new', sec: true, on: !!it.enlace, act: verAviso };
       else if (kit) {
         if (nErr) N('block', 'Corrige lo marcado en rojo antes de copiarlo.', RED);
         // pedido 30/11: «Postular» abre el aviso y «Ya postulé» lo confirma; los dos siempre a la vista
