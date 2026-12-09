@@ -1,23 +1,36 @@
 {
-  "name": "Mis postulaciones",
-  "short_name": "Postulaciones",
+  "name": "PostuPro",
+  "short_name": "PostuPro",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#DCE2EA",
+  "background_color": "#F7F1E7",
   "theme_color": "#2C3E50",
   "lang": "es-CL",
   "icons": [
     {
       "src": "assets/icono-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "assets/icono-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "assets/icono-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "assets/icono-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
