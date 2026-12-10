@@ -560,12 +560,12 @@
     hhmm: function (t) { var d = t ? new Date(t) : new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); },
     toast: function (t, act, actTxt, ms) {
       var self = this; t = this.unToque(t);
-      if (this._tok && actTxt === 'Deshacer') { act = null; actTxt = ''; }      // con un toque el issue ya se creó: «Deshacer» solo borraría la marca local y engañaría
+      if (this.directo() && actTxt === 'Deshacer') { act = null; actTxt = ''; }      // con un toque el issue ya se creó: «Deshacer» solo borraría la marca local y engañaría
       clearTimeout(this._tt); this.setState({ toast: { t: t, act: act, actTxt: actTxt } }); this._tt = setTimeout(function () { self.setState({ toast: null }); }, ms || 4500);
     },
     /** Con token, los avisos que mandan a «tocar Submit» en GitHub se dicen sin ese paso (la app ya creó el issue). */
     unToque: function (t) {
-      if (!this._tok) return t;
+      if (!this.directo()) return t;
       return String(t).replace(/: toca Submit (en GitHub|allá)\./, '.').replace(/^Se abrió GitHub para reintentar\./, 'Reintento enviado.');
     },
     fuera: function () {
@@ -890,7 +890,7 @@
       if (!it || !S.postUrl) return false;
       var self = this, url = S.postUrl, accion = S.sheet.v3 === 'aprobar' ? 'aprobar' : 'postular';
       var rc = Object.assign({}, S.recovered); delete rc[it.id];
-      if (this._tok) {                                   // un toque: la marca se pone ya y se deshace si la API falla
+      if (this.directo()) {                              // un toque: la marca se pone ya y se deshace si la API falla
         this.setMarca(it, accion);
         this.setState({ sheet: null, sel: null, recovered: rc, postUrl: null });
         this.toast('Enviando tu decisión…');
@@ -904,11 +904,18 @@
       return true;
     },
     tieneToken: function () { return !!this._tok; },
+    /** 10/12: un toque sin token de GitHub en el teléfono: el servidor de la app (mismo token del Atajo, viene en los datos cifrados) crea el issue con el token del VPS. */
+    directo: function () { return !!this._tok || this.atajoListo(); },
     /** Crea con la API el issue de `url` (la URL prellenada de siempre: mismo título y cuerpo). `o.fallo(r)`: la API no lo creó (se deshace lo local); `o.abierto()`:
      *  el usuario lo abrió a mano desde el aviso; `o.ok`: texto del aviso de éxito. Con cualquier falla avisa y deja «Abrir GitHub» (flujo de siempre). */
     enviarIssue: async function (url, o) {
       o = o || {};
-      var self = this, r = await crearIssue(this._tok, url);
+      var self = this, r;
+      if (this._tok) r = await crearIssue(this._tok, url);
+      else {
+        var i = issueDeUrl(url), s = i ? await this.servidor('/issue', 'POST', { titulo: i.title, cuerpo: i.body }) : { ok: false };
+        r = s.ok ? { ok: true, numero: s.datos && typeof s.datos.numero === 'number' ? s.datos.numero : null } : { ok: false, motivo: s.status ? 'api' : 'red', status: s.status };
+      }
       if (r.ok) { this.toast(o.ok || ('Registrado en GitHub' + (r.numero ? ' (#' + r.numero + ')' : '') + '. El agente lo aplica en unos minutos.'), null, null, 5000); return r; }
       var msg = r.motivo === 'token' ? 'GitHub no aceptó el token (revisa su permiso de Issues o cámbialo en Ajustes).' : r.motivo === 'red' ? 'No pude conectar con GitHub.'
         : 'GitHub no pudo crear el issue' + (r.status ? ' (' + r.status + ')' : '') + '.';
@@ -924,7 +931,7 @@
     },
     /** Textos de la hoja de confirmación según sea issue v4 (cifrado) o aprobar (v3). */
     textosHoja: function (it, sheet) {
-      var tok = !!this._tok;
+      var tok = this.directo();
       var com = tok ? { tit: 'Antes de enviar', fin: 'Se envía con un toque.', btn: 'Enviar', icon: 'send', sinTok: false }
         : { tit: 'Antes de abrir GitHub', fin: 'En la pestaña que se abre, toca Submit.', btn: 'Abrir GitHub', icon: 'open_in_new', sinTok: true };
       if (sheet && sheet.v3 === 'aprobar') {
@@ -944,7 +951,7 @@
         if (accion === 'cancelar' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].indexOf(it.estadoReal) >= 0) self.quitarMarca(it);   // sigue por decidir: vuelve a «Formulario listo»
         else self.setMarca(it, accion, motivo ? { m: motivo } : null);
       };
-      if (this._tok) {                                   // un toque: la marca se pone ya y se deshace si la API no crea el issue
+      if (this.directo()) {                              // un toque: la marca se pone ya y se deshace si la API no crea el issue
         marcar();
         this.enviarIssue(url, { fallo: function () { self.quitarMarca(it); }, abierto: marcar });
         return true;
@@ -976,7 +983,7 @@
         try { rep = await reporteDe(this._raw, it.ref, cat, texto); }
         catch (e2) { this.setState({ repBusy: false, repErr: 'No pude cifrar tu nota. Abre de nuevo la frase.' }); return; }
       }
-      if (this._tok) {
+      if (this.directo()) {
         this.setState(limpio); marcaYa();
         this.toast('Enviando tu reporte…');
         this.enviarIssue(rep.url, { ok: 'Reporte enviado. El agente lo revisa en unos minutos.', fallo: function () { if (cat === 'ya_postule') self.quitarMarca(it); }, abierto: marcaYa });
@@ -1126,7 +1133,7 @@
     /** Valores de plantilla comunes a las dos páginas: la hoja «Reportar problema», la de Ajustes (token) y el botón de Ajustes. */
     extraVals: function (sh0, shIt) { return Object.assign(this.extraValsBase(sh0, shIt), this.atajosVals(sh0)); },
     extraValsBase: function (sh0, shIt) {
-      var self = this, S = this.state, k = sh0 && sh0.k, tok = !!this._tok, cat = S.repCat || '', n = txt(S.repTxt).length, off = !cat || !!S.repBusy;
+      var self = this, S = this.state, k = sh0 && sh0.k, tok = !!this._tok, uno = this.directo(), cat = S.repCat || '', n = txt(S.repTxt).length, off = !cat || !!S.repBusy;
       return {
         sheetOn: !!shIt || k === 'tok' || k === 'atajos' || k === 'marc',
         closeSheet: function () { self.setState({ sheet: null, postUrl: null, tokTxt: '', tokErr: '', repBusy: false, marc: null }); },
@@ -1135,13 +1142,13 @@
         shRep: k === 'rep' && !!shIt, repOpts: CATEGORIAS.map(function (c) { var on = cat === c[0]; return { t: c[1], bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : '#DCE2EA', ap: on ? 'true' : 'false', pick: function () { self.setState({ repCat: c[0], repErr: '' }); } }; }),
         repOtro: cat === 'otro', repVal: S.repTxt || '', repOnTxt: function (e) { self.setState({ repTxt: String(e.target.value).slice(0, MAX_REPORTE), repErr: '' }); },
         repCnt: n + ' / ' + MAX_REPORTE, repErr: S.repErr || '', repHasErr: !!S.repErr, repOff: off, repOp: off ? '.5' : '1', repSend: function () { self.enviarReporte(); },
-        repBtn: S.repBusy ? 'Enviando…' : tok ? 'Enviar reporte' : 'Abrir GitHub', repBtnIcon: tok ? 'send' : 'open_in_new',
-        repNota: tok ? 'Se registra con un toque. Tu nota no se publica: va cifrada.' : 'Se abre GitHub con el reporte escrito: toca Submit allá. Tu nota no se publica: va cifrada.',
+        repBtn: S.repBusy ? 'Enviando…' : uno ? 'Enviar reporte' : 'Abrir GitHub', repBtnIcon: uno ? 'send' : 'open_in_new',
+        repNota: uno ? 'Se registra con un toque. Tu nota no se publica: va cifrada.' : 'Se abre GitHub con el reporte escrito: toca Submit allá. Tu nota no se publica: va cifrada.',
         shTok: k === 'tok', tokVal: S.tokTxt || '', tokOnTxt: function (e) { self.setState({ tokTxt: e.target.value, tokErr: '' }); }, tokErr: S.tokErr || '', tokHasErr: !!S.tokErr,
         tokSave: function () { self.guardarTokenUI(); }, tokSaveTxt: S.tokBusy ? 'Comprobando…' : 'Guardar token', tokSaveOff: !!S.tokBusy, tokSaveOp: S.tokBusy ? '.5' : '1',
         tokHas: tok, tokQuitar: function () { self.quitarToken(); },
         tokEstado: tok ? 'Hay un token guardado en este teléfono, cifrado con tu frase. «Ya postulé», «Descartar» y «Reportar» se registran con un toque.'
-          : 'Sin token: cada decisión abre GitHub y tocas Submit allá.'
+          : this.atajoListo() ? 'Sin token en el teléfono: las decisiones igual se registran con un toque a través del servidor de la app. El token aquí es solo un respaldo.' : 'Sin token: cada decisión abre GitHub y tocas Submit allá.'
       };
     },
 
