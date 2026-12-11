@@ -658,7 +658,7 @@ class Component extends DCLogic {
   cvDif(f) { return Math.round((new Date(this.cvHoy() + 'T12:00') - new Date(f + 'T12:00')) / 864e5); }
   cvVista(v) {
     this.setState({ bv: v });
-    if (v === 'cv' && this.state.cvV !== 'lista') this.cvCargar();
+    if (v === 'cv') this.cvCargar();   // 11/12: siempre trae la lista al entrar (antes quedaba la de la primera carga y no aparecían los CV nuevos)
     setTimeout(() => this.top(), 0);
   }
   async cvCargar() {
