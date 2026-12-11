@@ -267,6 +267,7 @@
   function jornadaDe(j) { var k = txt(j); return JORNADAS.indexOf(k) >= 0 ? k : 'sin_dato'; }
   var PUNTAJES = [0, 60, 70, 80];
   var LS_FILTROS = 'postV2:filtros';
+  var LS_GUARDADOS = 'postV2:guardados';           // pedido 11/12: avisos que Rodrigo guarda para después (solo ids y hora, en este teléfono)
   function modalidadDe(m) {
     var k = txt(m).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z]/g, '');
     return k === 'hibrida' ? 'hibrido' : (k === 'remoto' || k === 'hibrido' || k === 'presencial') ? k : 'sin_dato';
@@ -275,7 +276,7 @@
   /** Región de una oferta: la que trae el dato (`region`, derivada en actualizar.py) o, si falta, «remoto» cuando la modalidad lo es. */
   function regionDe(it) { return regionOk(it && it.region) || (it && it.modalidad === 'remoto' ? 'remoto' : ''); }
   function listaTxt(a) { return arr(a).filter(function (v) { return typeof v === 'string' && v && v.length <= 40; }).filter(function (v, i, l) { return l.indexOf(v) === i; }).slice(0, 20); }
-  function filtrosVacios() { return { portales: [], modalidades: [], regiones: [], jornadas: [], pts: 0 }; }
+  function filtrosVacios() { return { portales: [], modalidades: [], regiones: [], jornadas: [], pts: 0, guard: false }; }
   /** Filtros válidos a partir de lo que haya (guardado o lo que sea): nunca lanza y descarta lo que no entiende. */
   function normalizarFiltros(o) {
     var f = filtrosVacios();
@@ -285,12 +286,20 @@
     f.regiones = listaTxt(o.regiones).filter(function (r) { return FILTRO_REGIONES.indexOf(r) >= 0; });
     f.jornadas = listaTxt(o.jornadas).filter(function (j) { return JORNADAS.indexOf(j) >= 0; });
     f.pts = PUNTAJES.indexOf(o.pts) >= 0 ? o.pts : 0;
+    f.guard = o.guard === true;
     return f;
   }
   function leerFiltros() { try { return normalizarFiltros(JSON.parse(lsGet(LS_FILTROS) || 'null')); } catch (e) { return filtrosVacios(); } }
-  function nFiltros(f) { return f.portales.length + f.modalidades.length + f.regiones.length + (f.jornadas || []).length + (f.pts ? 1 : 0); }
+  /** Avisos guardados: { id: hora }. Descarta lo que no sea un id razonable. */
+  function leerGuardados() {
+    var g = {};
+    try { var o = JSON.parse(lsGet(LS_GUARDADOS) || '{}'); if (o && typeof o === 'object') Object.keys(o).forEach(function (k) { if (/^[A-Za-z0-9._:-]{1,200}$/.test(k) && typeof o[k] === 'number') g[k] = o[k]; }); } catch (e) {}
+    return g;
+  }
+  function nFiltros(f) { return f.portales.length + f.modalidades.length + f.regiones.length + (f.jornadas || []).length + (f.pts ? 1 : 0) + (f.guard ? 1 : 0); }
   /** ¿La oferta pasa los filtros? (dentro de un grupo basta una opción; entre grupos se exigen todos). */
-  function pasaFiltros(it, f) {
+  function pasaFiltros(it, f, guardados) {
+    if (f.guard && !(guardados && guardados[it.id])) return false;
     if (f.portales.length && f.portales.indexOf(it.portal) < 0) return false;
     if (f.modalidades.length && f.modalidades.indexOf(modalidadDe(it.modalidad)) < 0) return false;
     if (f.regiones.length && f.regiones.indexOf(regionDe(it) || 'sin_dato') < 0) return false;
@@ -438,7 +447,7 @@
 
     function base(x, extra) {
       var ref = refOk(x.ref) ? x.ref : '';
-      return Object.assign({ id: ref || ('sr' + (++n)), ref: ref, sinRef: !ref, estadoReal: txt(x.estado), cargo: txt(x.titulo), empresa: txt(x.empresa), portal: nombrePortal(x.portal),
+      return Object.assign({ id: ref || ('sr' + (++n)), ref: ref, idReal: /^[A-Za-z0-9._:-]{1,200}$/.test(txt(x.id)) ? txt(x.id) : '', sinRef: !ref, estadoReal: txt(x.estado), cargo: txt(x.titulo), empresa: txt(x.empresa), portal: nombrePortal(x.portal),
         portalKey: clavePortal(x.portal), pts: num(x.puntaje), enlace: urlOk(x.enlace), fecha: txt(x.fecha), razones: [], brechas: [], marcas: [], msg: '', form: [], cambio: false, motivo: '', listo: '',
         previsto: null, terminar: false, msgReq: false, avisoTxt: '', c: 0, rev: true, listaKit: false, cvPdf: cvPdfDe(x.cv_pdf),
         modalidad: modalidadDe(x.modalidad), jornada: jornadaDe(x.jornada), ubicacion: txt(x.ubicacion).slice(0, 80), region: regionOk(x.region),
@@ -774,10 +783,17 @@
       return ok;
     },
     /* --- filtros de la Bandeja --- */
-    filtrosAct: function () { var S = this.state; return { portales: S.fp || [], modalidades: S.fm || [], regiones: S.fu || [], jornadas: S.fj || [], pts: S.fpts || 0 }; },
+    filtrosAct: function () { var S = this.state; return { portales: S.fp || [], modalidades: S.fm || [], regiones: S.fu || [], jornadas: S.fj || [], pts: S.fpts || 0, guard: !!S.fguard }; },
     guardarFiltros: function (f) {
-      this.setState({ fp: f.portales, fm: f.modalidades, fu: f.regiones, fj: f.jornadas || [], fpts: f.pts });
+      this.setState({ fp: f.portales, fm: f.modalidades, fu: f.regiones, fj: f.jornadas || [], fpts: f.pts, fguard: !!f.guard });
       lsSet(LS_FILTROS, JSON.stringify(f));
+    },
+    esGuardado: function (id) { return !!(this.state.guardados || {})[id]; },
+    alternarGuardado: function (id) {
+      var g = Object.assign({}, this.state.guardados || {}), ya = !!g[id];
+      if (ya) delete g[id]; else g[id] = Date.now();
+      this.setState({ guardados: g }); lsSet(LS_GUARDADOS, JSON.stringify(g));
+      this.toast(ya ? 'Lo quitaste de Guardados.' : 'Guardado. Lo encuentras en Filtros → Guardados.', null, '', 2600);
     },
     alternarFiltro: function (grupo, valor) {
       var f = this.filtrosAct(), a = f[grupo].slice(), i = a.indexOf(valor);
@@ -790,6 +806,7 @@
       var chip = function (t, on, pick) { return { t: t, on: on, ap: on ? 'true' : 'false', bg: on ? '#2C3E50' : '#fff', fg: on ? '#fff' : '#1B2430', bd: on ? '#2C3E50' : '#DCE2EA', pick: pick }; };
       var cuenta = {};
       revAll.forEach(function (x) { cuenta[x.it.portal] = (cuenta[x.it.portal] || 0) + 1; });
+      var nGuard = revAll.filter(function (x) { return (S.guardados || {})[x.it.id]; }).length;
       f.portales.forEach(function (p) { if (!(p in cuenta)) cuenta[p] = 0; });          // un portal filtrado que ya no tiene ofertas sigue pudiéndose apagar
       var hay = act > 0 || S.fil !== 'todas' || !!S.q.trim();
       return {
@@ -801,6 +818,7 @@
         fMods: MODALIDADES.map(function (m) { return chip(NOM_MODALIDAD[m], f.modalidades.indexOf(m) >= 0, function () { self.alternarFiltro('modalidades', m); }); }),
         fJors: JORNADAS.map(function (j) { return chip(NOM_JORNADA[j], f.jornadas.indexOf(j) >= 0, function () { self.alternarFiltro('jornadas', j); }); }),
         fRegs: FILTRO_REGIONES.map(function (r) { return chip(NOM_REGION[r], f.regiones.indexOf(r) >= 0, function () { self.alternarFiltro('regiones', r); }); }),
+        fGuard: [chip('Solo guardados · ' + nGuard, f.guard, function () { var g = self.filtrosAct(); g.guard = !g.guard; self.guardarFiltros(g); })],
         fPts: PUNTAJES.map(function (p) { return chip(p ? p + ' o más' : 'Cualquiera', f.pts === p, function () { var g = self.filtrosAct(); g.pts = p; self.guardarFiltros(g); }); })
       };
     },
@@ -1213,7 +1231,7 @@
   function mezclar(host) { Object.keys(METODOS).forEach(function (k) { var f = METODOS[k]; host[k] = typeof f === 'function' ? f.bind(host) : f; }); }
   function estadoInicial() {
     return { tab: 'bandeja', sel: null, edits: {}, save: {}, marcas: {}, open: {}, sheet: null, motivo: null, toast: null, recovered: {}, copied: {}, priv: null, data: null, missing: false,
-      phrase: '', err: null, busy: false, showPw: false, tokTxt: '', tokErr: '', tokBusy: false, repCat: '', repTxt: '', repErr: '', repBusy: false, cvBusy: null, cvTick: 0, q: '', fil: 'todas', fp: leerFiltros().portales, fm: leerFiltros().modalidades, fu: leerFiltros().regiones, fj: leerFiltros().jornadas, fpts: leerFiltros().pts, fopen: false, eFil: 'todas', eCamb: false, postUrl: null, postMsg: '', tick: 0 };
+      phrase: '', err: null, busy: false, showPw: false, tokTxt: '', tokErr: '', tokBusy: false, repCat: '', repTxt: '', repErr: '', repBusy: false, cvBusy: null, cvTick: 0, q: '', fil: 'todas', fp: leerFiltros().portales, fm: leerFiltros().modalidades, fu: leerFiltros().regiones, fj: leerFiltros().jornadas, fpts: leerFiltros().pts, fguard: leerFiltros().guard, guardados: leerGuardados(), fopen: false, eFil: 'todas', eCamb: false, postUrl: null, postMsg: '', tick: 0 };
   }
   function leerMarcasYTab() {
     var marcas = {}, tab = lsGet(LS.tab) || 'bandeja';
@@ -1226,7 +1244,7 @@
     return { marcas: marcas, tab: tab, sel: sel, scroll: scroll };
   }
 
-  return { publicadoTxt: publicadoTxt, escalonOk: escalonOk, preguntasRealesDe: preguntasRealesDe, atajoDe: atajoDe, marcadorDeHash: marcadorDeHash, comoResponder: comoResponder, esquemaChrome: esquemaChrome, esquemaSafari: esquemaSafari, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, jornadaDe: jornadaDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
+  return { publicadoTxt: publicadoTxt, escalonOk: escalonOk, preguntasRealesDe: preguntasRealesDe, atajoDe: atajoDe, marcadorDeHash: marcadorDeHash, comoResponder: comoResponder, esquemaChrome: esquemaChrome, esquemaSafari: esquemaSafari, iosSinChrome: iosSinChrome, pasaFiltros: pasaFiltros, leerGuardados: leerGuardados, LS_GUARDADOS: LS_GUARDADOS, normalizarFiltros: normalizarFiltros, filtrosVacios: filtrosVacios, nFiltros: nFiltros, regionDe: regionDe, modalidadDe: modalidadDe, jornadaDe: jornadaDe, LS_FILTROS: LS_FILTROS, usdOk: usdOk, msChile: msChile, mezclar: mezclar, estadoInicial: estadoInicial, leerMarcasYTab: leerMarcasYTab, PLACEHOLDER: PLACEHOLDER, REPO_ISSUES: REPO_ISSUES, MOTIVOS: MOTIVOS, ESPERA_MIN: ESPERA_MIN, MIN_FRASE: MIN_FRASE, b64d: b64d, b64e: b64e, cifradoOk: cifradoOk, claveDeFrase: claveDeFrase,
     abrir: abrir, largoFrase: largoFrase, claveGuardada: claveGuardada, guardarClave: guardarClave, olvidarClave: olvidarClave, cifrarBorrador: cifrarBorrador,
     descifrarBorrador: descifrarBorrador, urlV3: urlV3, tokenOk: tokenOk, guardarToken: guardarToken, leerToken: leerToken, issueDeUrl: issueDeUrl, crearIssue: crearIssue,
     issueReporte: issueReporte, reporteDe: reporteDe, abrirCV: abrirCV, CATEGORIAS: CATEGORIAS, MAX_REPORTE: MAX_REPORTE, API_ISSUES: API_ISSUES, LS_TOKEN: LS_TOKEN, esIOS: esIOS, entregarArchivo: entregarArchivo, cifrarTexto: cifrarTexto, descifrarTexto: descifrarTexto, nombrePortal: nombrePortal, clavePortal: clavePortal, construir: construir, filaDeCampo: filaDeCampo, sinPregunta: sinPregunta, enPrueba: enPrueba, montoOk: montoOk,
