@@ -143,6 +143,7 @@ textarea,input,button{font-family:'Plus Jakarta Sans','Nunito Sans',sans-serif}
 <sc-for list="{{ hechas }}" as="h"><div style="display:flex;flex-direction:column;gap:4px;padding:10px 14px;border-top:1px solid #EEF1F5">
 <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><span style="font-size:14px;font-weight:700;line-height:1.3">{{ h.cargo }}</span><span style="flex:none;font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:{{ h.pBg }};color:{{ h.pFg }}">{{ h.pTxt }}</span></div>
 <span style="font-size:12px;color:#5A6472">{{ h.nota }}</span>
+<sc-if value="{{ h.canUndo }}"><button onClick="{{ h.undo }}" style="align-self:flex-start;min-height:36px;padding:0 10px;border-radius:9px;border:1.5px solid #DCE2EA;background:#fff;color:#3C4552;font-size:13px;font-weight:700;display:flex;gap:4px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">undo</span>Deshacer</button></sc-if>
 </div></sc-for>
 </div></sc-if>
 </sc-if>
@@ -275,6 +276,7 @@ textarea,input,button{font-family:'Plus Jakarta Sans','Nunito Sans',sans-serif}
 <button onClick="{{ p.ver }}" style="min-height:36px;padding:0;border:0;background:transparent;color:#2378B5;font-size:13px;font-weight:700;display:flex;gap:4px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">open_in_new</span>{{ p.verTxt }}</button>
 <sc-if value="{{ p.canRetry }}"><button onClick="{{ p.retry }}" style="min-height:36px;padding:0 10px;border-radius:9px;border:1.5px solid #B3263A;background:#fff;color:#B3263A;font-size:13px;font-weight:700;display:flex;gap:4px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">refresh</span>Reintentar</button></sc-if>
 <sc-if value="{{ p.canPostule }}"><button onClick="{{ p.postule }}" style="min-height:36px;padding:0 10px;border-radius:9px;border:1.5px solid #2C3E50;background:#fff;color:#2C3E50;font-size:13px;font-weight:700;display:flex;gap:4px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">check</span>Postulé</button></sc-if>
+<sc-if value="{{ p.canUndo }}"><button onClick="{{ p.undo }}" style="min-height:36px;padding:0 10px;border-radius:9px;border:1.5px solid #DCE2EA;background:#fff;color:#3C4552;font-size:13px;font-weight:700;display:flex;gap:4px;align-items:center;cursor:pointer"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">undo</span>Deshacer</button></sc-if>
 <sc-if value="{{ p.canCancelE }}"><button onClick="{{ p.cancelE }}" style="min-height:36px;padding:0 10px;border-radius:9px;border:1.5px solid #DCE2EA;background:#fff;color:#3C4552;font-size:13px;font-weight:700;cursor:pointer">Cancelar</button></sc-if>
 <sc-if value="{{ p.c }}"><span style="display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:600;color:#5A6472"><span style="font-family:'Material Symbols Rounded';font-size:15px;line-height:1">edit</span>Con cambios tuyos</span></sc-if>
 </div>
@@ -468,7 +470,8 @@ class Component extends DCLogic {
     });
     const hechas = all.filter(x => (x.st === 'enviada' || x.st === 'seco_ok') && (x.d.t || x.it.fecha === M.hoy)).map(x => {
       const p = ST[x.st];
-      return { cargo: x.it.cargo, pTxt: p.t, pBg: p.bg, pFg: p.fg, nota: x.d.mano ? 'Marcada por ti a las ' + x.d.hora + ' · falta confirmar' : (x.st === 'enviada' ? 'Enviada hoy' : 'Probada hoy') + ' · la captura te llega por Telegram' };
+      const itH = x.it, puedeDes = !itH.sinRef && !!itH.ref && x.st === 'enviada';
+      return { cargo: x.it.cargo, pTxt: p.t, pBg: p.bg, pFg: p.fg, canUndo: puedeDes, undo: () => this.deshacerPostule(itH), nota: x.d.mano ? 'Marcada por ti a las ' + x.d.hora + ' · falta confirmar' : (x.st === 'enviada' ? 'Enviada hoy' : 'Probada hoy') + ' · la captura te llega por Telegram' };
     });
 
     // revisar
@@ -607,6 +610,7 @@ class Component extends DCLogic {
         retry: () => { if (this.decidirV3(it, 'reintentar')) this.toast('Se abrió GitHub para reintentar: toca Submit allá.'); },
         canPostule: puedeV3 && ['manual', 'seco_ok', 'kit_enviado'].includes(p.st),
         postule: () => { if (this.decidirV3(it, 'postule')) this.toast('Marqué «Postulé»: toca Submit en GitHub.'); },
+        canUndo: puedeV3 && p.st === 'enviada', undo: () => this.deshacerPostule(it),
         canCancelE: puedeV3 && ['requiere_accion', 'manual', 'kit_enviado'].includes(p.st),
         cancelE: () => { if (this.decidirV3(it, 'cancelar')) this.toast('Cancelación enviada: toca Submit en GitHub.'); } }; });
     const nAcc = lista.filter(p => ['requiere_accion', 'error', 'manual', 'no_aplicada'].includes(p.st)).length;
