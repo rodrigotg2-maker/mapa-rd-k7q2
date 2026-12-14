@@ -127,7 +127,7 @@
   /* ===== issues v3 (como el panel v1): solo ref y decisión ===== */
   function urlV3(ref, accion, motivo) {
     if (!refOk(ref)) return '';
-    if (['aprobar', 'descartar', 'cancelar', 'reintentar', 'postule'].indexOf(accion) < 0) return '';
+    if (['aprobar', 'descartar', 'cancelar', 'reintentar', 'postule', 'deshacer'].indexOf(accion) < 0) return '';
     var cuerpo = 'ref: ' + ref + '\ndecision: ' + accion;
     if (accion === 'descartar') {
       if (MOTIVOS.indexOf(motivo) < 0) return '';
@@ -967,6 +967,7 @@
       if (!url) { this.toast('Este aviso no trae ref: no se puede decidir desde la app.'); return false; }
       var marcar = function () {
         if (accion === 'cancelar' && ['en_bandeja', 'preparando', 'preparado', 'falta_respuesta'].indexOf(it.estadoReal) >= 0) self.quitarMarca(it);   // sigue por decidir: vuelve a «Formulario listo»
+        else if (accion === 'deshacer') self.quitarMarca(it);   // 14/12: deshacer «Ya postulé»: el aviso vuelve a la bandeja (el VPS aplica postule y después deshacer)
         else self.setMarca(it, accion, motivo ? { m: motivo } : null);
       };
       if (this.directo()) {                              // un toque: la marca se pone ya y se deshace si la API no crea el issue
@@ -977,6 +978,12 @@
       if (!this.abrir(url)) return false;
       marcar();
       return true;
+    },
+    /** 14/12/2026: «Deshacer Ya postulé». Pide confirmación; el VPS lo acepta solo sobre una «enviada» de los últimos 3 días. */
+    deshacerPostule: function (it) {
+      if (!it || !it.ref) { this.toast('Este aviso no trae ref: no se puede deshacer desde la app.'); return; }
+      if (typeof window !== 'undefined' && window.confirm && !window.confirm('¿Deshacer «Ya postulé» en ' + (it.cargo || 'este aviso') + '? Vuelve a tu bandeja.')) return;
+      if (this.decidirV3(it, 'deshacer')) this.toast('Deshecho: el aviso vuelve a tu bandeja en unos minutos.');
     },
     /* --- Reportar problema --- */
     openReporte: function (it) {
