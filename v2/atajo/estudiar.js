@@ -41,11 +41,55 @@ var AT = (function () {
     t = norm(t).replace(/\s*\*+\s*$/, '').replace(/^\*+\s*/, '').replace(/\s*\((obligatorio|obligatoria|requerido|requerida)\)\s*$/i, '');
     return recorta(t, 600);
   }
+  function raizId(s) { return String(s || '').replace(/[-_][^-_]*$/, ''); }
   function labelFor(el) {
-    var doc = el.getRootNode(), ls = lista(doc.querySelectorAll('label')), i;
+    var doc = el.getRootNode(), ls = lista(doc.querySelectorAll('label')), i, r, cand;
     if (!el.id) return '';
     for (i = 0; i < ls.length; i++) if (ls[i].htmlFor === el.id) return textoSinControles(ls[i]);
-    return '';
+    /* 17/12/2026 WOM en Buk: el label de la pregunta apunta a «attempt_519453_answer_text» aunque el campo sea «attempt_519453_answer_file».
+       Vale un label cuyo «for» no existe en la página y comparte la raíz del id (todo menos el último tramo), si es uno solo. */
+    r = raizId(el.id);
+    if (r.length < 6 || !/[0-9]/.test(r) || !doc.getElementById) return '';
+    cand = ls.filter(function (l) { return l.htmlFor && l.htmlFor !== el.id && raizId(l.htmlFor) === r && !doc.getElementById(l.htmlFor); });
+    return cand.length === 1 ? textoSinControles(cand[0]) : '';
+  }
+  /* 17/12/2026 WOM en Buk: select2, Chosen, Choices, Tom Select, Selectize y bootstrap-select esconden el <select> original y muestran un
+     reemplazo (un span con role=combobox, un buscador, chips). El reemplazo no es una pregunta y su texto es la opción elegida o el
+     placeholder, no la etiqueta («Universitaria», «Seleccionar Comuna»). La pregunta es el select original: se lee y se llena ese. */
+  var ENVOLTORIO_LISTA = '.select2-container,.select2-dropdown,.chosen-container,.chosen-drop,.selectize-control,.selectize-dropdown,.ts-wrapper,.ts-dropdown,.choices,.bootstrap-select,.ms-parent,.ms-drop';
+  function envoltorioLista(el) { return el.closest ? el.closest(ENVOLTORIO_LISTA) : null; }
+  function proxyDeLista(el) { return el.tagName !== 'SELECT' && !!envoltorioLista(el); }
+  function selectConWidget(el) {
+    var w;
+    if (el.tagName !== 'SELECT' || el.disabled) return false;
+    w = el.nextElementSibling;
+    if (w && w.matches && w.matches(ENVOLTORIO_LISTA) && w.getClientRects().length) return true;
+    w = envoltorioLista(el);
+    return !!w && !!w.getClientRects().length;
+  }
+  /* 17/12/2026: autocompletar sin select original (react-select, MUI, Headless UI, vue-select): el input es solo el buscador y queda vacío
+     aunque haya una opción elegida; lo elegido se muestra al lado. Su etiqueta se busca desde la caja del control, no desde el placeholder. */
+  function esBuscadorAutocompletar(el) {
+    return el.tagName === 'INPUT' && !proxyDeLista(el) && (/^(list|both)$/.test(el.getAttribute('aria-autocomplete') || '') ||
+      /(^|[-_\s])(react-select|vs__search|multiselect__input|choices__input)/.test((el.id || '') + ' ' + (el.getAttribute('class') || '')));
+  }
+  function cajaAutocompletar(el) {
+    var n = el.parentElement, i, caja = null;
+    for (i = 0; n && i < 5 && !/^(FORM|BODY|FIELDSET|LABEL)$/.test(n.tagName); i++, n = n.parentElement) {
+      if (n.querySelectorAll('input:not([type=hidden]),select,textarea,label,legend,h1,h2,h3,h4,h5,h6').length > 1) break;
+      caja = n;
+    }
+    return caja;
+  }
+  function elegidoEnAutocompletar(el) {
+    var caja = esBuscadorAutocompletar(el) ? cajaAutocompletar(el) : null, c, ph = String(el.getAttribute('aria-describedby') || '').split(/\s+/);
+    if (!caja) return '';
+    c = caja.cloneNode(true);
+    lista(c.querySelectorAll('input,select,textarea,button,script,style,svg,[role=listbox],[role=option],[aria-live],[class*=placeholder],[class*=Placeholder],[class*=a11y],[class*=menu],[id]')).forEach(function (x) {
+      if (x.id && ph.indexOf(x.id) < 0 && !/placeholder|a11y|live|menu|listbox/i.test(x.id)) return;
+      if (x.parentNode) x.parentNode.removeChild(x);
+    });
+    return norm(c.textContent);
   }
   function labelEnvolvente(el) {
     var l = el.closest ? el.closest('label') : null;
@@ -123,7 +167,7 @@ var AT = (function () {
     return '';
   }
   function etiquetaDe(el) {
-    var t = labelFor(el) || labelEnvolvente(el), fs, lg;
+    var t = labelFor(el) || labelEnvolvente(el), fs, lg, base = (esBuscadorAutocompletar(el) && cajaAutocompletar(el)) || el;
     if (!t && el.getAttribute('aria-labelledby')) t = porIds(el, el.getAttribute('aria-labelledby'));
     if (!t) t = norm(el.getAttribute('aria-label'));
     if (!t) {
@@ -131,10 +175,11 @@ var AT = (function () {
       lg = fs ? fs.querySelector('legend') : null;
       if (lg && fs.querySelectorAll('input:not([type=radio]):not([type=checkbox]):not([type=hidden]),select,textarea').length === 1) t = textoSinControles(lg);
     }
-    if (!t) t = textoPrevio(el);
-    if (!t) t = textoAnterior(el);
+    if (!t) t = textoPrevio(base);
+    if (!t) t = textoAnterior(base);
     if (!t) t = norm(el.getAttribute('placeholder'));
     if (!t) t = norm(el.getAttribute('title'));
+    if (!t && el.tagName === 'SELECT' && el.options.length && !el.options[0].value && /[a-z]{3}/i.test(el.options[0].text)) t = norm(el.options[0].text);
     if (!t) t = norm(el.getAttribute('autocomplete') || el.name || el.id);
     return t;
   }
@@ -217,9 +262,10 @@ var AT = (function () {
     nom = plano(el.getAttribute('name') || '');
     if (NOMBRES_OMITIDOS.test(nom) || NOMBRES_OMITIDOS.test(plano(el.id || ''))) return false;
     if (internoDeEditor(el)) return false;
+    if (proxyDeLista(el)) return false;
     if (enZonaAjena(el)) return false;
     if (/crear alerta|job alert|newsletter|suscrib|filtrar ofertas|buscar empleo/.test(plano(etiquetaDe(el) + ' ' + el.name + ' ' + el.id))) return false;
-    return visible(el) || (/^(radio|checkbox)$/.test(String(el.type)) && visibleVinculada(el));
+    return visible(el) || selectConWidget(el) || (/^(radio|checkbox)$/.test(String(el.type)) && visibleVinculada(el));
   }
 
   function limpioId(s) { return String(s || '').replace(/[^A-Za-z0-9_.:-]/g, '_').slice(0, 30); }
@@ -375,9 +421,32 @@ var AT = (function () {
   }
   /* Adjunta el CV que mandó el servidor ({nombre, b64}) al campo de archivo. Devuelve el nombre si quedó puesto; si no, vacío. */
   function adjuntar(doc, cv) {
-    var el = campoArchivo(doc), w = ventana(doc), bin, arr, i, f, dt;
+    return ponerArchivo(campoArchivo(doc), cv);
+  }
+  /* 17/12/2026 (caso WOM en Buk): el campo de archivo que pide el título («Certificado de Título», «Título profesional»). Nunca el del CV,
+     la carta, la foto ni los antecedentes. Lo mismo que pide_certificado_titulo() del servidor. */
+  function pideTitulo(el) {
+    var et = plano(etiquetaDe(el) + ' ' + (el.name || '') + ' ' + (el.id || '')).replace(/[^a-z0-9 ]/g, ' ');
+    return /\b(titulo|titulacion|titulado|diploma)\b|grado academico|certificado de estudios superiores/.test(et) &&
+      !/\b(cv|curriculum|curriculo|curricular|resume|carta|cover|letter|foto|fotografia|antecedentes|cedula|carnet|identidad|portafolio|portfolio|licencia|afp|salud|isapre|fonasa|nacimiento|residencia|cargo|puesto|oferta|aviso)\b/.test(et);
+  }
+  function camposTitulo(doc) {
+    var cv = campoArchivo(doc), out = [];
+    raices(doc).forEach(function (root) { lista(root.querySelectorAll('input[type=file]')).forEach(function (el) { if (el !== cv && !el.disabled && pideTitulo(el)) out.push(el); }); });
+    return out;
+  }
+  /* Adjunta el certificado de título ({nombre, b64} del servidor) en cada campo que lo pide. Devuelve el nombre si quedó en alguno. */
+  function adjuntarCertificado(doc, cert) {
+    var puesto = '';
+    if (!cert) return '';
+    camposTitulo(doc).forEach(function (el) { puesto = ponerArchivo(el, cert) || puesto; });
+    return puesto;
+  }
+  function ponerArchivo(el, cv) {
+    var w, bin, arr, i, f, dt;
     if (!el || !cv || !cv.b64 || !cv.nombre) return '';
     if (el.files && el.files.length) return '';
+    w = ventana(el.ownerDocument);
     try {
       bin = w.atob(String(cv.b64));
       arr = new w.Uint8Array(bin.length);
@@ -447,6 +516,66 @@ var AT = (function () {
     }
     return null;
   }
+  /* 17/12/2026: autocompletar sin select original. Se escribe la respuesta en el buscador (sin salir del campo, para que la lista no se
+     cierre) y, cuando el formulario muestra las opciones, se elige la que coincide. Si no aparece ninguna, queda pendiente. */
+  function opcionVisible(el, texto) {
+    var t = plano(texto), ops = lista(el.ownerDocument.querySelectorAll('[role=option]')).filter(function (op) { return visible(op) && !(op.tagName === 'BUTTON' && op.type !== 'button'); }), i;
+    for (i = 0; i < ops.length; i++) if (plano(ops[i].textContent) === t) return ops[i];
+    for (i = 0; i < ops.length; i++) if (plano(ops[i].textContent).indexOf(t) === 0) return ops[i];
+    return null;
+  }
+  function buscarYElegir(el, texto) {
+    var elegida = null;
+    if (elegidoEnAutocompletar(el) && plano(elegidoEnAutocompletar(el)) === plano(texto)) return function () { return true; };
+    try { el.focus(); } catch (e) { }
+    setterNativo(el, texto);
+    evento(el, 'input');
+    return function () {
+      if (!elegida) { elegida = opcionVisible(el, texto); if (elegida) elegida.click(); }
+      return plano(elegidoEnAutocompletar(el)) === plano(texto) || plano(elegidoEnAutocompletar(el)).indexOf(plano(texto)) === 0;
+    };
+  }
+  /* 17/12/2026 (caso WOM en Buk): un select2 que trae las opciones por ajax al escribir (el select solo tiene el texto de ayuda). Abre la
+     lista como el mouse, escribe en su buscador y elige el resultado que calza. Lento: rellenar espera hasta ~6 s a que llegue. */
+  /* Solo mousedown, mouseenter y mouseup (nunca un clic, que es lo que envía un formulario) y solo dentro de un select2. */
+  function mouse(el, tipo) {
+    var w = ventana(el.ownerDocument), Raton = w.MouseEvent;
+    if (!/^(mousedown|mouseenter|mouseup)$/.test(tipo) || !el.closest || !el.closest('.select2-container')) return;
+    try { el.dispatchEvent(new Raton(tipo, { bubbles: true, cancelable: true, view: w })); } catch (e) { }
+  }
+  function resultadoLista(doc, texto) {
+    var t = plano(texto), ops = lista(doc.querySelectorAll('.select2-container--open .select2-results__option, .select2-dropdown .select2-results__option')).filter(function (op) {
+      return visible(op) && !/loading-results|select2-results__message/.test(op.className) && op.getAttribute('aria-disabled') !== 'true';
+    }), i;
+    for (i = 0; i < ops.length; i++) if (plano(ops[i].textContent) === t) return ops[i];
+    for (i = 0; i < ops.length; i++) if (plano(ops[i].textContent).indexOf(t) === 0) return ops[i];
+    return null;
+  }
+  function buscarEnLista(el, texto) {
+    var doc = el.ownerDocument, cont = (el.nextElementSibling && el.nextElementSibling.matches && el.nextElementSibling.matches('.select2-container') ? el.nextElementSibling : null) || envoltorioLista(el);
+    var caja = cont && cont.querySelector('.select2-selection'), buscador, elegida = null, intentos = 0, listo;
+    if (!caja) return null;
+    listo = function () { return el.selectedIndex >= 0 && !!el.value && plano(el.options[el.selectedIndex].text).indexOf(plano(texto)) === 0; };
+    if (listo()) return function () { return true; };
+    mouse(caja, 'mousedown'); mouse(caja, 'mouseup');
+    buscador = doc.querySelector('.select2-container--open .select2-search__field') || cont.querySelector('.select2-search__field');
+    if (buscador) {
+      try { buscador.focus(); } catch (e) { }
+      setterNativo(buscador, texto);
+      evento(buscador, 'input');
+      try { buscador.dispatchEvent(new (ventana(doc).KeyboardEvent)('keyup', { bubbles: true, key: 'n' })); } catch (e) { }
+    }
+    var check = function () {
+      if (listo()) return true;
+      if (!elegida && intentos++ < 40) {
+        elegida = resultadoLista(doc, texto);
+        if (elegida) { mouse(elegida, 'mouseenter'); mouse(elegida, 'mousedown'); mouse(elegida, 'mouseup'); }
+      }
+      return listo();
+    };
+    check.lento = true;
+    return check;
+  }
   function pintar(el) {
     var d = el;
     if (/^(radio|checkbox)$/.test(String(el.type))) d = el.closest('label') || el.parentElement || el;
@@ -486,7 +615,7 @@ var AT = (function () {
   function problema(reg) {
     var el = reg.els[0], vacio, msg = '';
     if (reg.tipo === 'radio' || reg.tipo === 'casillas') vacio = !reg.els.some(function (e) { return e.checked; });
-    else vacio = !norm(el.isContentEditable ? el.textContent : el.value || el.getAttribute('aria-valuetext'));
+    else vacio = !norm(el.isContentEditable ? el.textContent : el.value || el.getAttribute('aria-valuetext') || elegidoEnAutocompletar(el));
     if (el.readOnly) return 'calendario de solo lectura: complétalo tú';
     if (reg.requerido && vacio) return 'campo requerido vacío';
     reg.els.forEach(function (e) {
@@ -509,12 +638,15 @@ var AT = (function () {
     if (reg.tipo === 'seleccion') {
       if (el.getAttribute('role') === 'combobox' || el.getAttribute('role') === 'listbox') {
         op = (reg.nodos || []).filter(function (n) { return plano(n.textContent) === plano(texto); })[0];
-        if (!op || /^(seleccione|selecciona|choose|select)/.test(plano(texto))) return null;
+        if (/^(seleccione|selecciona|choose|select)/.test(plano(texto))) return null;
+        if (!op && esBuscadorAutocompletar(el)) return buscarYElegir(el, texto);
+        if (!op) return null;
         if (op.tagName === 'BUTTON' && op.type !== 'button') return null;
         op.click();
         return function () { return op.getAttribute('aria-selected') === 'true' || plano(el.value || el.getAttribute('aria-valuetext') || el.textContent) === plano(texto); };
       }
       op = elegirOpcion(reg.nodos || [], texto);
+      if (!op && selectConWidget(el)) return buscarEnLista(el, texto);
       if (!op) return null;
       escribir(el, op.value);
       return function () { return el.selectedIndex >= 0 && el.options[el.selectedIndex] === op; };
@@ -550,13 +682,14 @@ var AT = (function () {
   }
   /** Rellena lo que trae `R` (objeto, JSON o base64 de JSON) y llama a `listo(resultado)` tras una pausa corta para que el formulario asiente los valores. */
   function rellenar(doc, R, listo) {
-    var w = ventana(doc), datos = respuestasDe(R), regs, porId = {}, hechos = [], fallos = [], cvPuesto = '';
+    var w = ventana(doc), datos = respuestasDe(R), regs, porId = {}, hechos = [], fallos = [], cvPuesto = '', certPuesto = '', esperas = 0;
     if (soloCopiar(w.location.hostname) || (datos && datos.modo === 'solo_copiar')) {
       listo({ modo: 'solo_copiar', llenadas: 0, total: 0, no_llenadas: [], aviso: 'Este portal no se rellena: copia las respuestas desde la app.' });
       return;
     }
     if (!datos) { listo({ modo: 'error', llenadas: 0, total: 0, no_llenadas: [], aviso: 'No entendí las respuestas que llegaron.' }); return; }
     cvPuesto = adjuntar(doc, datos.cv);
+    certPuesto = adjuntarCertificado(doc, datos.certificado);
     regs = campos(doc);
     regs.forEach(function (r) { porId[r.id] = r; });
     datos.respuestas.forEach(function (a) {
@@ -576,11 +709,12 @@ var AT = (function () {
       hechos.forEach(function (h) {
         if ((!h.check() || problema(h.reg)) && /^(texto|numero)$/.test(h.reg.tipo)) {
           var alt = valorFormato(h.reg, h.texto, true);
-          if (alt !== h.reg.els[0].value && !h.reg.els[0].readOnly) { escribir(h.reg.els[0], alt); h.check = function () { return mismoValor(h.reg.els[0], alt); }; }
+          if (alt !== h.reg.els[0].value && !h.reg.els[0].readOnly && h.reg.tipo !== 'seleccion') { escribir(h.reg.els[0], alt); h.check = function () { return mismoValor(h.reg.els[0], alt); }; }
         }
       });
-      w.setTimeout(function () {
+      w.setTimeout(function final() {
         var llenadas = 0, vistos = {};
+        if (esperas++ < 20 && hechos.some(function (h) { return h.check.lento && !h.check(); })) { w.setTimeout(final, 300); return; }
         hechos.forEach(function (h) {
           var motivo = problema(h.reg);
           vistos[h.reg.id] = true;
@@ -593,10 +727,10 @@ var AT = (function () {
         });
         raices(doc).forEach(function (root) {
           lista(root.querySelectorAll('input[type=file]')).forEach(function (el) {
-            if (!el.disabled && !el.files.length && (el.required || el.getAttribute('aria-required') === 'true')) fallos.push({ etiqueta: etiquetaDe(el) || el.name || 'Archivo', motivo: el === campoArchivo(doc) ? 'adjunta el CV manualmente (revisa el tamaño que acepta el portal)' : 'adjunta este archivo tú' });
+            if (!el.disabled && !el.files.length && (el.required || el.getAttribute('aria-required') === 'true')) fallos.push({ etiqueta: etiquetaDe(el) || el.name || 'Archivo', motivo: el === campoArchivo(doc) ? 'adjunta el CV manualmente (revisa el tamaño que acepta el portal)' : pideTitulo(el) ? 'adjunta el certificado de título tú (el servidor no lo tiene)' : 'adjunta este archivo tú' });
           });
         });
-        listo({ modo: 'rellenar', llenadas: llenadas, total: datos.respuestas.length, no_llenadas: fallos, cv: cvPuesto, mensaje: norm(datos.mensaje).slice(0, 300) });
+        listo({ modo: 'rellenar', llenadas: llenadas, total: datos.respuestas.length, no_llenadas: fallos, cv: cvPuesto, certificado: certPuesto, mensaje: norm(datos.mensaje).slice(0, 300) });
       }, 250);
     }, 250);
   }
@@ -623,6 +757,7 @@ var AT = (function () {
     if (r.modo === 'solo_copiar' || r.modo === 'error') return r.aviso;
     t = r.total ? 'Llené ' + r.llenadas + ' de ' + r.total + '.' : '';
     if (r.cv) t += (t ? ' ' : '') + 'Adjunté ' + r.cv + '.';
+    if (r.certificado) t += (t ? ' ' : '') + 'Adjunté el certificado de título.';
     if (!t && r.mensaje) return r.mensaje;
     if (!t) t = 'No había preguntas para llenar.';
     if (r.no_llenadas.length) t += ' Revisa: ' + r.no_llenadas.map(function (f) { return f.etiqueta.slice(0, 60) + ' (' + f.motivo + ')'; }).join('; ') + '.';
@@ -631,7 +766,8 @@ var AT = (function () {
   function base64url(texto) {
     return btoa(unescape(encodeURIComponent(texto))).split('+').join('-').split('/').join('_').replace(/=+$/, '');
   }
-  return { campos: campos, leer: leer, rellenar: rellenar, aviso: aviso, resumen: resumen, base64url: base64url, soloCopiar: soloCopiar, norm: norm, textoAnterior: textoAnterior };
+  return { pideTitulo: pideTitulo, etiquetaDe: etiquetaDe, etiquetaOpcion: etiquetaOpcion, plano: plano, proxyDeLista: proxyDeLista, selectConWidget: selectConWidget,
+    elegidoEnAutocompletar: elegidoEnAutocompletar, campos: campos, leer: leer, rellenar: rellenar, aviso: aviso, resumen: resumen, base64url: base64url, soloCopiar: soloCopiar, norm: norm, textoAnterior: textoAnterior };
 })();
 try {
   var datos = AT.leer(document);
